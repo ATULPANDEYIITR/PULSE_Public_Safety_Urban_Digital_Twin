@@ -1,0 +1,37 @@
+services:
+  pulse-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pulse-public-safety-urban-digital-twin:local
+    init: true
+    restart: unless-stopped
+    environment:
+      PULSE_ENVIRONMENT: production
+      PULSE_DATABASE_PATH: /data/pulse.db
+      PULSE_API_KEY: ${PULSE_API_KEY:-}
+      PULSE_CORS_ORIGINS: ${PULSE_CORS_ORIGINS:-}
+    ports:
+      - "127.0.0.1:${PULSE_PORT:-8000}:8000"
+    volumes:
+      - pulse-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  pulse-data:
