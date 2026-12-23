@@ -12,6 +12,8 @@ Build an API-first public-safety urban digital-twin reference service. The initi
 - [x] Persist incidents in SQLite and expose filtered, paginated reads.
 - [x] Enforce explicit incident status transitions and useful HTTP error codes.
 - [x] Record incident creation and successful status changes in a transactional, paginated event history.
+- [x] Reject ordinary SQL updates/deletes against event-history rows.
+- [x] Include server-generated request IDs and avoid sensitive request content in logs.
 - [x] Provide overview, zone summary, and GeoJSON snapshot endpoints.
 - [x] Protect all data routes with the configured API key; disable production API access until a strong key is configured.
 - [x] Add health checks, security headers, and strict HTTP/HTTPS CORS origin validation.

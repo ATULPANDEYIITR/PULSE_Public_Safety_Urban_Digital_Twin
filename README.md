@@ -12,7 +12,8 @@ PULSE is an API-first reference service for recording public-safety incidents an
 - Overview counts by status, severity, and zone.
 - GeoJSON `FeatureCollection` snapshot for incidents with coordinates.
 - SQLite persistence with parameterized SQL, WAL mode, and indexes for common queries.
-- Durable event history for incident creation and successful status changes.
+- Durable event history for incident creation and successful status changes, with SQLite append-only triggers.
+- Per-request correlation IDs and privacy-conscious request logs.
 - `X-API-Key` protection for all data endpoints. Production mode disables API data access until a key is configured.
 - Liveness and readiness checks, security response headers, and explicit-origin CORS configuration.
 - Docker image and a hardened local Compose deployment.
@@ -140,7 +141,7 @@ A repeated request to set the current status is idempotent. An invalid transitio
 
 Each incident has a chronological event history. Creation writes a `created` event, and each successful status change writes a `status_changed` event in the same database transaction as the incident update. A repeated status does not create another event. Use `GET /api/v1/incidents/{incident_id}/events` with `limit` (1–100, default 50) and `offset` pagination. Incidents that existed before this feature was installed do not receive invented historical events; their history begins with the first event recorded after upgrade.
 
-The event history records the operation, prior status, resulting status, and timestamp. It does not identify an individual operator: the shared API key is not a user identity. Add organization-managed authentication and actor attribution before relying on this history as a personnel audit trail.
+The event history records the operation, prior status, resulting status, and timestamp. SQLite triggers reject ordinary `UPDATE` and `DELETE` statements against event rows. This is an application-level guard, not tamper-proof or cryptographic storage: a person with database-file owner access can alter the database or remove its triggers. It does not identify an individual operator: the shared API key is not a user identity. Add organization-managed authentication, actor attribution, and off-host immutable log retention before relying on this history for compliance or personnel investigations.
 
 GeoJSON follows the standard coordinate order `[longitude, latitude]`. Incidents without coordinates remain available through the incident and overview APIs but are omitted from the map snapshot.
 
@@ -174,7 +175,7 @@ SQLite repository
         +---- GeoJSON feature generation
 ```
 
-- `src/pulse/app.py`: app factory, middleware, health and API routes.
+- `src/pulse/app.py`: app factory, middleware, request IDs and privacy-conscious request logging, health and API routes.
 - `src/pulse/config.py`: environment-backed settings.
 - `src/pulse/schemas.py`: request and response validation.
 - `src/pulse/repository.py`: SQLite schema, persistence, transactional event history, lifecycle constraints, summaries, and GeoJSON.
@@ -213,6 +214,8 @@ python -m compileall -q src tests main.py
 GitHub Actions runs Ruff, pytest, and Python compilation on Python 3.11, 3.12, and 3.13 for pushes and pull requests targeting `main`.
 
 ## Operations and troubleshooting
+
+Every response includes an `X-Request-ID` value. Include that value when reporting a failed request. Server logs record the request ID, HTTP method, route path, response status, and duration. They do not record request bodies, query strings, or API-key headers.
 
 - **HTTP 401 on data routes:** send the configured `X-API-Key` value.
 - **HTTP 503 on production API routes:** set a unique `PULSE_API_KEY` of at least 32 characters and restart the service.

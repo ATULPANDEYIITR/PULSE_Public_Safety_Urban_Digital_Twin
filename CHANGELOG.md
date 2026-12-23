@@ -2,6 +2,19 @@
 
 All notable project changes are documented here.
 
+## 1.1.1 - 2026-12-23
+
+### Added
+
+- SQLite triggers that reject ordinary updates and deletes against incident event history.
+- Server-generated `X-Request-ID` response headers and privacy-conscious request diagnostics.
+- Readiness schema checks, shared in-memory SQLite support, and regression tests.
+
+### Improved
+
+- Documented the limits of SQLite append-only controls and the need for off-host immutable audit retention.
+- Aligned application and package metadata at version 1.1.1.
+
 ## 1.1.0 - 2026-12-23
 
 ### Added
