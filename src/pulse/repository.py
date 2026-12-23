@@ -48,12 +48,31 @@ class SQLiteRepository:
 
     def __init__(self, database_path: str) -> None:
         self.database_path = database_path
+        self._memory_uri: str | None = None
+        self._memory_keeper: sqlite3.Connection | None = None
+        if database_path == ":memory:":
+            self._memory_uri = f"file:pulse-{uuid4().hex}?mode=memory&cache=shared"
+            self._memory_keeper = sqlite3.connect(
+                self._memory_uri,
+                uri=True,
+                timeout=10,
+                check_same_thread=False,
+            )
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        if self._memory_uri is not None:
+            connection = sqlite3.connect(
+                self._memory_uri,
+                uri=True,
+                timeout=10,
+                check_same_thread=False,
+            )
+        else:
+            Path(self.database_path).expanduser().resolve().parent.mkdir(
+                parents=True, exist_ok=True
+            )
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 10000")
@@ -65,6 +84,12 @@ class SQLiteRepository:
             raise
         finally:
             connection.close()
+
+    def close(self) -> None:
+        """Release the keeper connection used by a shared in-memory database."""
+        if self._memory_keeper is not None:
+            self._memory_keeper.close()
+            self._memory_keeper = None
 
     def initialize(self) -> None:
         with self._connection() as connection:

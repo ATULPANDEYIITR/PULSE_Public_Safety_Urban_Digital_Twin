@@ -299,6 +299,30 @@ def test_cors_rejects_paths_unsupported_schemes_and_invalid_ports(tmp_path) -> N
         raise AssertionError(f"Invalid CORS origin was accepted: {invalid_origin}")
 
 
+def test_in_memory_database_persists_across_request_connections() -> None:
+    application = create_app(
+        database_path=":memory:",
+        api_key="memory-test-key",
+        environment="test",
+    )
+    headers = {"X-API-Key": "memory-test-key"}
+    with TestClient(application) as memory_client:
+        created = create_incident(memory_client, headers)
+        fetched = memory_client.get(
+            f"/api/v1/incidents/{created['id']}",
+            headers=headers,
+        )
+        events = memory_client.get(
+            f"/api/v1/incidents/{created['id']}/events",
+            headers=headers,
+        )
+
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == created["id"]
+    assert events.status_code == 200
+    assert len(events.json()) == 1
+
+
 def test_data_persists_after_application_restart(tmp_path) -> None:
     database_path = tmp_path / "persistent.db"
     first_app = create_app(database_path=database_path, api_key="same-key", environment="test")

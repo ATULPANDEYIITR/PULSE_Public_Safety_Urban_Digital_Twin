@@ -52,8 +52,11 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        repository.initialize()
-        yield
+        try:
+            repository.initialize()
+            yield
+        finally:
+            repository.close()
 
     application = FastAPI(
         title="PULSE Public Safety Urban Digital Twin API",
