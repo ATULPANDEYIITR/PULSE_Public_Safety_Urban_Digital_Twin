@@ -12,7 +12,8 @@ PULSE is an API-first reference service for recording public-safety incidents an
 - Overview counts by status, severity, and zone.
 - GeoJSON `FeatureCollection` snapshot for incidents with coordinates.
 - SQLite persistence with parameterized SQL, WAL mode, and indexes for common queries.
-`X-API-Key` protection for all data endpoints. Production mode disables API data access until a key is configured.
+- Durable event history for incident creation and successful status changes.
+- `X-API-Key` protection for all data endpoints. Production mode disables API data access until a key is configured.
 - Liveness and readiness checks, security response headers, and explicit-origin CORS configuration.
 - Docker image and a hardened local Compose deployment.
 
@@ -77,7 +78,8 @@ curl.exe -X POST "http://127.0.0.1:8000/api/v1/incidents" `
 List incidents and filter by zone or status:
 
 ```powershell
-curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&limit=25&offset=0"
+curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&limit=25&offset=0" `
+  -H "X-API-Key: local-development-key"
 ```
 
 Advance an incident through its workflow (replace the example ID with the returned incident ID):
@@ -89,12 +91,13 @@ curl.exe -X PATCH "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/status" `
   -d '{"status":"acknowledged"}'
 ```
 
-Retrieve the city-level summaries and map feed:
+Retrieve the city-level summaries, map feed, and event history:
 
 ```powershell
-curl.exe "http://127.0.0.1:8000/api/v1/overview"
-curl.exe "http://127.0.0.1:8000/api/v1/zones"
-curl.exe "http://127.0.0.1:8000/api/v1/twin/snapshot"
+curl.exe "http://127.0.0.1:8000/api/v1/overview" -H "X-API-Key: local-development-key"
+curl.exe "http://127.0.0.1:8000/api/v1/zones" -H "X-API-Key: local-development-key"
+curl.exe "http://127.0.0.1:8000/api/v1/twin/snapshot" -H "X-API-Key: local-development-key"
+curl.exe "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/events?limit=50&offset=0" -H "X-API-Key: local-development-key"
 ```
 
 ### Endpoint reference
@@ -107,6 +110,7 @@ curl.exe "http://127.0.0.1:8000/api/v1/twin/snapshot"
 | `GET` | `/api/v1/incidents` | List, filter, and paginate incidents | API key for configured/production deployments |
 | `POST` | `/api/v1/incidents` | Create an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}` | Retrieve an incident | API key for configured/production deployments |
+| `GET` | `/api/v1/incidents/{incident_id}/events` | Retrieve chronological event history | API key for configured/production deployments |
 | `PATCH` | `/api/v1/incidents/{incident_id}/status` | Advance incident status | API key for configured/production deployments |
 | `GET` | `/api/v1/overview` | Incident totals and breakdowns | API key for configured/production deployments |
 | `GET` | `/api/v1/zones` | Incident counts grouped by zone | API key for configured/production deployments |
@@ -134,6 +138,10 @@ Allowed status changes:
 
 A repeated request to set the current status is idempotent. An invalid transition returns HTTP `409`; a missing incident returns HTTP `404`.
 
+Each incident has a chronological event history. Creation writes a `created` event, and each successful status change writes a `status_changed` event in the same database transaction as the incident update. A repeated status does not create another event. Use `GET /api/v1/incidents/{incident_id}/events` with `limit` (1–100, default 50) and `offset` pagination. Incidents that existed before this feature was installed do not receive invented historical events; their history begins with the first event recorded after upgrade.
+
+The event history records the operation, prior status, resulting status, and timestamp. It does not identify an individual operator: the shared API key is not a user identity. Add organization-managed authentication and actor attribution before relying on this history as a personnel audit trail.
+
 GeoJSON follows the standard coordinate order `[longitude, latitude]`. Incidents without coordinates remain available through the incident and overview APIs but are omitted from the map snapshot.
 
 ## Configuration
@@ -142,7 +150,7 @@ GeoJSON follows the standard coordinate order `[longitude, latitude]`. Incidents
 |---|---|---|
 | `PULSE_ENVIRONMENT` | `development` | `development`, `test`, or `production` |
 | `PULSE_DATABASE_PATH` | `./data/pulse.db` | SQLite database file path |
-| `PULSE_API_KEY` | unset | Shared key required for writes when configured; mandatory for enabling writes in production |
+| `PULSE_API_KEY` | unset | Shared key required for all data endpoints when configured; mandatory for enabling the data API in production |
 | `PULSE_CORS_ORIGINS` | empty | Comma-separated exact browser origins; wildcard `*` is rejected |
 | `PULSE_PORT` | `8000` | Host port used by Docker Compose |
 
@@ -161,7 +169,7 @@ FastAPI routes and Pydantic validation
         v
 SQLite repository
         |
-        +---- incidents table and indexes
+        +---- incidents and incident_events tables
         +---- operational aggregate queries
         +---- GeoJSON feature generation
 ```
@@ -169,7 +177,7 @@ SQLite repository
 - `src/pulse/app.py`: app factory, middleware, health and API routes.
 - `src/pulse/config.py`: environment-backed settings.
 - `src/pulse/schemas.py`: request and response validation.
-- `src/pulse/repository.py`: SQLite schema, persistence, lifecycle constraints, summaries, and GeoJSON.
+- `src/pulse/repository.py`: SQLite schema, persistence, transactional event history, lifecycle constraints, summaries, and GeoJSON.
 - `tests/`: API, validation, authorization, workflow, persistence, and output tests.
 
 The zone view is derived from `zone_id` values present on incidents. Zone boundaries, base maps, sensor adapters, and a browser dashboard are not included in this repository's current scope.
@@ -206,12 +214,12 @@ GitHub Actions runs Ruff, pytest, and Python compilation on Python 3.11, 3.12, a
 
 ## Operations and troubleshooting
 
-- **HTTP 401 on writes:** send the configured `X-API-Key` value.
-- **HTTP 503 on production writes:** set `PULSE_API_KEY` and restart the service.
+- **HTTP 401 on data routes:** send the configured `X-API-Key` value.
+- **HTTP 503 on production API routes:** set a unique `PULSE_API_KEY` of at least 32 characters and restart the service.
 - **HTTP 422:** check the category, severity range, zone identifier, extra fields, and paired coordinate requirement.
 - **HTTP 409:** the requested status change is not allowed by the incident lifecycle.
 - **Database is not ready:** verify the database path is writable by the `pulse` user and that the persistent volume is mounted.
-- **Browser CORS error:** add the exact frontend origin to `PULSE_CORS_ORIGINS`, then restart. Do not use `*`.
+- **Browser CORS error:** add the exact frontend origin (scheme, hostname, and optional port only) to `PULSE_CORS_ORIGINS`, then restart. Paths, query strings, wildcard hosts, and non-HTTP schemes are rejected.
 - **Port already in use:** change `PULSE_PORT` in `.env`.
 
 Back up the SQLite database using a consistent SQLite backup procedure while the application is running. For a production installation, add tested off-host backups, retention rules, monitoring, key rotation, an enterprise identity provider, and a database migration process before operational reliance.

@@ -2,6 +2,18 @@
 
 All notable project changes are documented here.
 
+## 1.1.0 - 2026-12-23
+
+### Added
+
+- Transactional incident event history and a paginated event-history endpoint.
+- Strict CORS origin validation, including HTTP/HTTPS scheme and host checks.
+
+### Improved
+
+- Clarified the production API access gate and corrected authenticated read examples.
+- Expanded tests for event history, pagination, idempotency, and invalid CORS origins.
+
 ## 1.0.0 - 2026-12-23
 
 ### Added
