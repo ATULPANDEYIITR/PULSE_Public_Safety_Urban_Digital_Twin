@@ -1,0 +1,216 @@
+"""FastAPI application factory and HTTP endpoints."""
+
+from __future__ import annotations
+
+import hmac
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+
+from pulse import __version__
+from pulse.config import Settings
+from pulse.repository import IncidentNotFound, InvalidStatusTransition, SQLiteRepository
+from pulse.schemas import (
+    HealthResponse,
+    IncidentCreate,
+    IncidentResponse,
+    IncidentStatus,
+    IncidentStatusUpdate,
+    OverviewResponse,
+)
+
+
+def create_app(
+    *,
+    database_path: str | Path | None = None,
+    api_key: str | None = None,
+    environment: str | None = None,
+    cors_origins: tuple[str, ...] | list[str] | None = None,
+) -> FastAPI:
+    """Create an independently configurable PULSE application instance."""
+    settings = Settings.from_environment()
+    if database_path is not None:
+        settings = Settings(
+            environment=environment or settings.environment,
+            database_path=str(database_path),
+            api_key=api_key if api_key is not None else settings.api_key,
+            cors_origins=tuple(cors_origins) if cors_origins is not None else settings.cors_origins,
+        )
+    elif any(value is not None for value in (api_key, environment, cors_origins)):
+        settings = Settings(
+            environment=environment or settings.environment,
+            database_path=settings.database_path,
+            api_key=api_key if api_key is not None else settings.api_key,
+            cors_origins=tuple(cors_origins) if cors_origins is not None else settings.cors_origins,
+        )
+
+    repository = SQLiteRepository(settings.database_path)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        repository.initialize()
+        yield
+
+    application = FastAPI(
+        title="PULSE Public Safety Urban Digital Twin API",
+        description=(
+            "An API-first reference service for public-safety incident operations, "
+            "zone summaries, and GeoJSON map snapshots. It does not track individuals "
+            "or make automated enforcement decisions."
+        ),
+        version=__version__,
+        lifespan=lifespan,
+    )
+    application.state.repository = repository
+    application.state.settings = settings
+
+    if settings.cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PATCH"],
+            allow_headers=["Content-Type", "X-API-Key"],
+        )
+
+    @application.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def require_write_access(
+        request: Request,
+        x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
+    ) -> None:
+        current_settings: Settings = request.app.state.settings
+        if current_settings.environment == "production" and not current_settings.api_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Write operations are disabled until PULSE_API_KEY is configured",
+            )
+        if current_settings.api_key and not hmac.compare_digest(
+            current_settings.api_key, x_api_key or ""
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="A valid X-API-Key header is required",
+                headers={"WWW-Authenticate": "ApiKey"},
+            )
+
+    @application.get("/", tags=["system"])
+    def root() -> dict[str, str]:
+        return {
+            "service": "PULSE Public Safety Urban Digital Twin",
+            "version": __version__,
+            "docs": "/docs",
+            "health": "/health/ready",
+        }
+
+    @application.get("/health/live", response_model=HealthResponse, tags=["health"])
+    def liveness() -> dict[str, str]:
+        return {"status": "ok", "service": "pulse"}
+
+    @application.get("/health/ready", response_model=HealthResponse, tags=["health"])
+    def readiness(request: Request) -> dict[str, str]:
+        try:
+            request.app.state.repository.check()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database is not ready",
+            ) from exc
+        return {"status": "ready", "service": "pulse"}
+
+    @application.get(
+        "/api/v1/incidents",
+        response_model=list[IncidentResponse],
+        tags=["incidents"],
+    )
+    def list_incidents(
+        request: Request,
+        incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
+        severity: Annotated[int | None, Query(ge=1, le=5)] = None,
+        zone_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return request.app.state.repository.list_incidents(
+            status=incident_status,
+            severity=severity,
+            zone_id=zone_id,
+            limit=limit,
+            offset=offset,
+        )
+
+    @application.post(
+        "/api/v1/incidents",
+        response_model=IncidentResponse,
+        status_code=status.HTTP_201_CREATED,
+        tags=["incidents"],
+        dependencies=[Depends(require_write_access)],
+    )
+    def create_incident(payload: IncidentCreate, request: Request) -> dict[str, object]:
+        return request.app.state.repository.create_incident(payload)
+
+    @application.get(
+        "/api/v1/incidents/{incident_id}",
+        response_model=IncidentResponse,
+        tags=["incidents"],
+    )
+    def get_incident(incident_id: str, request: Request) -> dict[str, object]:
+        incident = request.app.state.repository.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+        return incident
+
+    @application.patch(
+        "/api/v1/incidents/{incident_id}/status",
+        response_model=IncidentResponse,
+        tags=["incidents"],
+        dependencies=[Depends(require_write_access)],
+    )
+    def update_incident_status(
+        incident_id: str,
+        payload: IncidentStatusUpdate,
+        request: Request,
+    ) -> dict[str, object]:
+        try:
+            return request.app.state.repository.transition_status(incident_id, payload.status)
+        except IncidentNotFound as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
+            ) from exc
+        except InvalidStatusTransition as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    @application.get(
+        "/api/v1/overview",
+        response_model=OverviewResponse,
+        tags=["digital twin"],
+    )
+    def overview(request: Request) -> dict[str, object]:
+        return request.app.state.repository.overview()
+
+    @application.get("/api/v1/zones", tags=["digital twin"])
+    def zones(request: Request) -> dict[str, object]:
+        summary = request.app.state.repository.overview()
+        return {"zones": summary["by_zone"]}
+
+    @application.get("/api/v1/twin/snapshot", tags=["digital twin"])
+    def twin_snapshot(request: Request) -> dict[str, object]:
+        return {
+            "type": "FeatureCollection",
+            "features": request.app.state.repository.geo_features(),
+        }
+
+    return application
+
+
+app = create_app()
