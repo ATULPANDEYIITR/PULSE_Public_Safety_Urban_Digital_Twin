@@ -12,14 +12,15 @@ Build an API-first public-safety urban digital-twin reference service. The initi
 - [x] Persist incidents in SQLite and expose filtered, paginated reads.
 - [x] Enforce explicit incident status transitions and useful HTTP error codes.
 - [x] Provide overview, zone summary, and GeoJSON snapshot endpoints.
-- [x] Protect write routes when a shared API key is configured; disable production writes without it.
+- [x] Protect all data routes with the configured API key; disable production API access until a strong key is configured.
 - [x] Add health checks, security headers, and explicit-origin CORS configuration.
 - [x] Add tests for API behavior, validation, auth, workflow, persistence, and map output.
 - [x] Add CI, Docker, and Compose deployment configuration.
 - [x] Document setup, endpoints, configuration, architecture, deployment, security, and limits.
-- [ ] Run fresh-clone verification and confirm hosted CI status.
-- [ ] Create the requested `backup-before-agent` tag and a release tag (connector cannot create tags; local GitHub network access is unavailable).
-- [ ] Deploy to a live host (no deployment credentials or target environment are configured).
+- [x] Confirm hosted CI passes on Python 3.11, 3.12, and 3.13; validate Compose and build the Docker image.
+- [ ] Run fresh-clone verification (local GitHub DNS resolution is unavailable).
+- [ ] Create the requested `backup-before-agent` tag (the connected GitHub interface has no tag-creation action); the restore branch exists.
+- [ ] Deploy to a live host (no deployment credentials or target environment are configured); tag a release after these remaining delivery steps.
 
 ## Prioritized milestones
 
@@ -27,4 +28,4 @@ Build an API-first public-safety urban digital-twin reference service. The initi
 2. **Safety and reliability:** API-key guard, production write gate, parameterized SQL, error handling, health checks, security headers.
 3. **Verification:** API tests, persistence test, static checks, Python matrix CI.
 4. **Delivery:** README, environment template, changelog, Docker image, hardened Compose configuration.
-5. **External operations:** fresh clone, hosted CI confirmation, release tagging, and live deployment when access and infrastructure exist.
+5. **External operations:** fresh clone, backup/release tagging, and live deployment when access and infrastructure exist.
