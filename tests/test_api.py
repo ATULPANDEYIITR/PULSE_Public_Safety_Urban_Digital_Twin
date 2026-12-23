@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from pulse.app import create_app
+
+
+INCIDENT = {
+    "title": "Road obstruction at junction",
+    "category": "traffic",
+    "severity": 3,
+    "description": "A fallen branch is blocking one lane.",
+    "zone_id": "CENTRAL-01",
+    "latitude": 26.8467,
+    "longitude": 80.9462,
+}
+
+
+def create_incident(client: TestClient, headers: dict[str, str], payload=None):
+    response = client.post("/api/v1/incidents", json=payload or INCIDENT, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_health_endpoints_and_security_headers(client: TestClient) -> None:
+    live = client.get("/health/live")
+    ready = client.get("/health/ready")
+    assert live.status_code == 200
+    assert live.json()["status"] == "ok"
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready"
+    assert ready.headers["x-content-type-options"] == "nosniff"
+    assert ready.headers["x-frame-options"] == "DENY"
+    assert ready.headers["cache-control"] == "no-store"
+
+
+def test_create_get_and_list_incident(client: TestClient, auth_headers: dict[str, str]) -> None:
+    created = create_incident(client, auth_headers)
+    assert created["title"] == INCIDENT["title"]
+    assert created["status"] == "open"
+    assert created["reported_at"].endswith("Z")
+
+    fetched = client.get(f"/api/v1/incidents/{created['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == created["id"]
+
+    listed = client.get("/api/v1/incidents")
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [created["id"]]
+
+
+def test_write_endpoints_require_configured_api_key(client: TestClient) -> None:
+    response = client.post("/api/v1/incidents", json=INCIDENT)
+    assert response.status_code == 401
+
+    invalid = client.post(
+        "/api/v1/incidents", json=INCIDENT, headers={"X-API-Key": "wrong"}
+    )
+    assert invalid.status_code == 401
+
+
+def test_incident_validation_rejects_invalid_coordinates_and_extra_fields(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    missing_pair = {**INCIDENT, "longitude": None}
+    assert client.post(
+        "/api/v1/incidents", json=missing_pair, headers=auth_headers
+    ).status_code == 422
+
+    out_of_range = {**INCIDENT, "latitude": 91}
+    assert client.post(
+        "/api/v1/incidents", json=out_of_range, headers=auth_headers
+    ).status_code == 422
+
+    with_person_data = {**INCIDENT, "person_name": "Not accepted"}
+    assert client.post(
+        "/api/v1/incidents", json=with_person_data, headers=auth_headers
+    ).status_code == 422
+
+
+def test_status_lifecycle_and_conflict_handling(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    created = create_incident(client, auth_headers)
+    incident_id = created["id"]
+
+    acknowledged = client.patch(
+        f"/api/v1/incidents/{incident_id}/status",
+        json={"status": "acknowledged"},
+        headers=auth_headers,
+    )
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["status"] == "acknowledged"
+
+    dispatched = client.patch(
+        f"/api/v1/incidents/{incident_id}/status",
+        json={"status": "dispatched"},
+        headers=auth_headers,
+    )
+    assert dispatched.status_code == 200
+    assert dispatched.json()["status"] == "dispatched"
+
+    resolved = client.patch(
+        f"/api/v1/incidents/{incident_id}/status",
+        json={"status": "resolved"},
+        headers=auth_headers,
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()["status"] == "resolved"
+
+    repeated = client.patch(
+        f"/api/v1/incidents/{incident_id}/status",
+        json={"status": "resolved"},
+        headers=auth_headers,
+    )
+    assert repeated.status_code == 200
+
+    invalid_transition = client.patch(
+        f"/api/v1/incidents/{incident_id}/status",
+        json={"status": "dispatched"},
+        headers=auth_headers,
+    )
+    assert invalid_transition.status_code == 409
+
+
+def test_missing_incident_returns_404(client: TestClient, auth_headers: dict[str, str]) -> None:
+    assert client.get("/api/v1/incidents/not-a-real-id").status_code == 404
+    response = client.patch(
+        "/api/v1/incidents/not-a-real-id/status",
+        json={"status": "acknowledged"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 404
+
+
+def test_filters_pagination_and_sql_safe_zone_values(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    create_incident(client, auth_headers)
+    second = {
+        **INCIDENT,
+        "title": "Water supply disruption",
+        "category": "infrastructure",
+        "zone_id": "WEST-02",
+        "severity": 5,
+    }
+    create_incident(client, auth_headers, second)
+
+    filtered = client.get("/api/v1/incidents?severity=5&zone_id=WEST-02")
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1
+    assert filtered.json()[0]["zone_id"] == "WEST-02"
+
+    paged = client.get("/api/v1/incidents?limit=1&offset=1")
+    assert paged.status_code == 200
+    assert len(paged.json()) == 1
+
+    hostile_value = client.get("/api/v1/incidents", params={"zone_id": "' OR 1=1 --"})
+    assert hostile_value.status_code == 200
+    assert hostile_value.json() == []
+
+
+def test_overview_and_geojson_snapshot(client: TestClient, auth_headers: dict[str, str]) -> None:
+    mapped = create_incident(client, auth_headers)
+    unmapped = {
+        "title": "Power interruption reported",
+        "category": "infrastructure",
+        "severity": 2,
+        "zone_id": "NORTH-03",
+    }
+    create_incident(client, auth_headers, unmapped)
+
+    overview = client.get("/api/v1/overview").json()
+    assert overview["total_incidents"] == 2
+    assert overview["active_incidents"] == 2
+    assert overview["by_severity"]["3"] == 1
+    assert overview["by_severity"]["2"] == 1
+    assert overview["by_zone"] == [
+        {"zone_id": "CENTRAL-01", "incident_count": 1},
+        {"zone_id": "NORTH-03", "incident_count": 1},
+    ]
+
+    snapshot = client.get("/api/v1/twin/snapshot").json()
+    assert snapshot["type"] == "FeatureCollection"
+    assert len(snapshot["features"]) == 1
+    feature = snapshot["features"][0]
+    assert feature["properties"]["id"] == mapped["id"]
+    assert feature["geometry"]["coordinates"] == [80.9462, 26.8467]
+
+
+def test_production_disables_writes_without_an_api_key(tmp_path) -> None:
+    application = create_app(
+        database_path=tmp_path / "production.db",
+        api_key=None,
+        environment="production",
+    )
+    with TestClient(application) as production_client:
+        response = production_client.post("/api/v1/incidents", json=INCIDENT)
+    assert response.status_code == 503
+
+
+def test_data_persists_after_application_restart(tmp_path) -> None:
+    database_path = tmp_path / "persistent.db"
+    first_app = create_app(database_path=database_path, api_key="same-key", environment="test")
+    with TestClient(first_app) as first_client:
+        created = create_incident(first_client, {"X-API-Key": "same-key"})
+
+    second_app = create_app(database_path=database_path, api_key="same-key", environment="test")
+    with TestClient(second_app) as second_client:
+        response = second_client.get(f"/api/v1/incidents/{created['id']}")
+    assert response.status_code == 200
+    assert response.json()["id"] == created["id"]

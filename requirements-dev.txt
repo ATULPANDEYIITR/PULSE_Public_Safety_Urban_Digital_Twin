@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Development, tests, and static checks
+httpx>=0.28,<1.0
+pytest>=9,<10
+ruff>=0.14,<1.0
