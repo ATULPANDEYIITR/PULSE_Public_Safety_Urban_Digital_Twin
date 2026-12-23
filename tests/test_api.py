@@ -34,6 +34,15 @@ def test_health_endpoints_and_security_headers(client: TestClient) -> None:
     assert ready.headers["cache-control"] == "no-store"
 
 
+def test_readiness_fails_when_required_schema_is_missing(client: TestClient) -> None:
+    with client.app.state.repository._connection() as connection:
+        connection.execute("DROP TABLE incident_events")
+
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is not ready"
+
+
 def test_create_get_and_list_incident(client: TestClient, auth_headers: dict[str, str]) -> None:
     created = create_incident(client, auth_headers)
     assert created["title"] == INCIDENT["title"]
@@ -159,6 +168,13 @@ def test_incident_event_history_is_chronological_and_idempotent(
     )
     assert transition.status_code == 200
 
+    invalid_reverse_transition = client.patch(
+        f"/api/v1/incidents/{created['id']}/status",
+        json={"status": "open"},
+        headers=auth_headers,
+    )
+    assert invalid_reverse_transition.status_code == 409
+
     repeated = client.patch(
         f"/api/v1/incidents/{created['id']}/status",
         json={"status": "acknowledged"},
@@ -282,6 +298,37 @@ def test_wildcard_cors_origin_is_rejected(tmp_path) -> None:
         raise AssertionError("Wildcard CORS must be rejected")
 
 
+def test_cors_allows_only_configured_normalized_origin(tmp_path) -> None:
+    application = create_app(
+        database_path=tmp_path / "cors.db",
+        api_key="cors-test-key",
+        environment="test",
+        cors_origins=["https://trusted.example/", "https://trusted.example"],
+    )
+    assert application.state.settings.cors_origins == ("https://trusted.example",)
+
+    with TestClient(application) as cors_client:
+        allowed = cors_client.options(
+            "/api/v1/overview",
+            headers={
+                "Origin": "https://trusted.example",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        blocked = cors_client.options(
+            "/api/v1/overview",
+            headers={
+                "Origin": "https://untrusted.example",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == "https://trusted.example"
+    assert blocked.status_code == 400
+    assert "access-control-allow-origin" not in blocked.headers
+
+
 def test_cors_rejects_paths_unsupported_schemes_and_invalid_ports(tmp_path) -> None:
     for invalid_origin in (
         "https://trusted.example/api",
@@ -327,7 +374,14 @@ def test_data_persists_after_application_restart(tmp_path) -> None:
     database_path = tmp_path / "persistent.db"
     first_app = create_app(database_path=database_path, api_key="same-key", environment="test")
     with TestClient(first_app) as first_client:
-        created = create_incident(first_client, {"X-API-Key": "same-key"})
+        headers = {"X-API-Key": "same-key"}
+        created = create_incident(first_client, headers)
+        transition = first_client.patch(
+            f"/api/v1/incidents/{created['id']}/status",
+            json={"status": "acknowledged"},
+            headers=headers,
+        )
+        assert transition.status_code == 200
 
     second_app = create_app(database_path=database_path, api_key="same-key", environment="test")
     with TestClient(second_app) as second_client:
@@ -335,5 +389,11 @@ def test_data_persists_after_application_restart(tmp_path) -> None:
             f"/api/v1/incidents/{created['id']}",
             headers={"X-API-Key": "same-key"},
         )
+        events = second_client.get(
+            f"/api/v1/incidents/{created['id']}/events",
+            headers={"X-API-Key": "same-key"},
+        )
     assert response.status_code == 200
     assert response.json()["id"] == created["id"]
+    assert events.status_code == 200
+    assert [event["to_status"] for event in events.json()] == ["open", "acknowledged"]

@@ -152,7 +152,15 @@ class SQLiteRepository:
         return dict(row)
 
     def check(self) -> bool:
+        required_tables = {"incidents", "incident_events"}
         with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name IN ('incidents', 'incident_events')"
+            ).fetchall()
+            available_tables = {row["name"] for row in rows}
+            if available_tables != required_tables:
+                raise sqlite3.DatabaseError("Required application tables are missing")
             connection.execute("SELECT 1").fetchone()
         return True
 
