@@ -170,15 +170,34 @@ class SQLiteRepository:
         return dict(row)
 
     def check(self) -> bool:
-        required_tables = {"incidents", "incident_events"}
+        required_objects = {
+            ("table", "incidents"),
+            ("table", "incident_events"),
+            ("index", "idx_incidents_reported_at"),
+            ("index", "idx_incidents_zone_status"),
+            ("index", "idx_incident_events_incident_id"),
+            ("trigger", "incident_events_prevent_update"),
+            ("trigger", "incident_events_prevent_delete"),
+        }
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' "
-                "AND name IN ('incidents', 'incident_events')"
+                """
+                SELECT type, name
+                FROM sqlite_master
+                WHERE name IN (
+                    'incidents',
+                    'incident_events',
+                    'idx_incidents_reported_at',
+                    'idx_incidents_zone_status',
+                    'idx_incident_events_incident_id',
+                    'incident_events_prevent_update',
+                    'incident_events_prevent_delete'
+                )
+                """
             ).fetchall()
-            available_tables = {row["name"] for row in rows}
-            if available_tables != required_tables:
-                raise sqlite3.DatabaseError("Required application tables are missing")
+            available_objects = {(row["type"], row["name"]) for row in rows}
+            if not required_objects.issubset(available_objects):
+                raise sqlite3.DatabaseError("Required application schema objects are missing")
             connection.execute("SELECT 1").fetchone()
         return True
 

@@ -74,6 +74,17 @@ def test_readiness_fails_when_required_schema_is_missing(client: TestClient) -> 
     assert response.json()["detail"] == "Database is not ready"
 
 
+def test_readiness_fails_when_event_protection_trigger_is_missing(
+    client: TestClient,
+) -> None:
+    with client.app.state.repository._connection() as connection:
+        connection.execute("DROP TRIGGER incident_events_prevent_delete")
+
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is not ready"
+
+
 def test_create_get_and_list_incident(client: TestClient, auth_headers: dict[str, str]) -> None:
     created = create_incident(client, auth_headers)
     assert created["title"] == INCIDENT["title"]
