@@ -107,7 +107,7 @@ curl.exe "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/events?limit=50&off
 |---|---|---|---|
 | `GET` | `/` | Service metadata | Public |
 | `GET` | `/health/live` | Process liveness | Public |
-| `GET` | `/health/ready` | Database readiness | Public |
+| `GET` | `/health/ready` | Database readiness, required indexes, and event-history triggers | Public |
 | `GET` | `/api/v1/incidents` | List, filter, and paginate incidents | API key for configured/production deployments |
 | `POST` | `/api/v1/incidents` | Create an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}` | Retrieve an incident | API key for configured/production deployments |
@@ -221,7 +221,7 @@ Every response includes an `X-Request-ID` value. Include that value when reporti
 - **HTTP 503 on production API routes:** set a unique `PULSE_API_KEY` of at least 32 characters and restart the service.
 - **HTTP 422:** check the category, severity range, zone identifier, extra fields, and paired coordinate requirement.
 - **HTTP 409:** the requested status change is not allowed by the incident lifecycle.
-- **Database is not ready:** verify the database path is writable by the `pulse` user and that the persistent volume is mounted.
+- **Database is not ready:** verify the database path is writable by the `pulse` user and that the persistent volume is mounted. Readiness also checks that the required indexes and event-history protection triggers exist; restart the service to recreate missing schema objects.
 - **Browser CORS error:** add the exact frontend origin (scheme, hostname, and optional port only) to `PULSE_CORS_ORIGINS`, then restart. Paths, query strings, wildcard hosts, and non-HTTP schemes are rejected.
 - **Port already in use:** change `PULSE_PORT` in `.env`.
 

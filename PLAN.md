@@ -16,7 +16,7 @@ Build an API-first public-safety urban digital-twin reference service. The initi
 - [x] Include server-generated request IDs and avoid sensitive request content in logs.
 - [x] Provide overview, zone summary, and GeoJSON snapshot endpoints.
 - [x] Protect all data routes with the configured API key; disable production API access until a strong key is configured.
-- [x] Add health checks, security headers, and strict HTTP/HTTPS CORS origin validation.
+- [x] Add health checks that verify required SQLite tables, indexes, and event-history triggers; add security headers and strict HTTP/HTTPS CORS origin validation.
 - [x] Add tests for API behavior, validation, auth, workflow, persistence, and map output.
 - [x] Add CI, Docker, and Compose deployment configuration.
 - [x] Document setup, endpoints, configuration, architecture, deployment, security, and limits.

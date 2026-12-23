@@ -2,6 +2,13 @@
 
 All notable project changes are documented here.
 
+## 1.1.2 - 2026-12-23
+
+### Improved
+
+- Readiness now verifies required SQLite tables, indexes, and event-history protection triggers.
+- Added a regression test for missing audit-protection schema objects.
+
 ## 1.1.1 - 2026-12-23
 
 ### Added
