@@ -5,13 +5,36 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def _normalize_origin(origin: str) -> str:
+    candidate = origin.strip().rstrip("/")
+    parsed = urlsplit(candidate)
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid CORS origin: {origin}") from exc
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.hostname
+        or "*" in parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+        or any(character.isspace() for character in parsed.netloc)
+    ):
+        raise ValueError(f"CORS entries must be HTTP or HTTPS origins without paths: {origin}")
+    return candidate
 
 
 def _parse_origins(raw_value: str) -> tuple[str, ...]:
-    origins = tuple(origin.strip().rstrip("/") for origin in raw_value.split(",") if origin.strip())
+    origins = tuple(origin.strip() for origin in raw_value.split(",") if origin.strip())
     if "*" in origins:
         raise ValueError("PULSE_CORS_ORIGINS must list explicit origins; wildcard is not allowed")
-    return origins
+    return tuple(dict.fromkeys(_normalize_origin(origin) for origin in origins))
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +55,10 @@ class Settings:
             raise ValueError("PULSE_API_KEY must contain at least 32 characters in production")
         if "*" in self.cors_origins:
             raise ValueError("CORS origins must be explicit; wildcard is not allowed")
+        normalized_origins = tuple(
+            dict.fromkeys(_normalize_origin(origin) for origin in self.cors_origins)
+        )
+        object.__setattr__(self, "cors_origins", normalized_origins)
 
     @classmethod
     def from_environment(cls) -> Settings:

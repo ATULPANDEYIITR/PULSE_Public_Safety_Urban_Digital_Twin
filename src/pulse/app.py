@@ -94,7 +94,7 @@ def create_app(
         if current_settings.environment == "production" and not current_settings.api_key:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Write operations are disabled until PULSE_API_KEY is configured",
+                detail="API data access is disabled until PULSE_API_KEY is configured",
             )
         if current_settings.api_key and not hmac.compare_digest(
             current_settings.api_key, x_api_key or ""

@@ -282,6 +282,23 @@ def test_wildcard_cors_origin_is_rejected(tmp_path) -> None:
         raise AssertionError("Wildcard CORS must be rejected")
 
 
+def test_cors_rejects_paths_unsupported_schemes_and_invalid_ports(tmp_path) -> None:
+    for invalid_origin in (
+        "https://trusted.example/api",
+        "ftp://trusted.example",
+        "https://trusted.example:invalid",
+    ):
+        try:
+            create_app(
+                database_path=tmp_path / "invalid-cors.db",
+                environment="test",
+                cors_origins=[invalid_origin],
+            )
+        except ValueError:
+            continue
+        raise AssertionError(f"Invalid CORS origin was accepted: {invalid_origin}")
+
+
 def test_data_persists_after_application_restart(tmp_path) -> None:
     database_path = tmp_path / "persistent.db"
     first_app = create_app(database_path=database_path, api_key="same-key", environment="test")
