@@ -146,7 +146,7 @@ GeoJSON follows the standard coordinate order `[longitude, latitude]`. Incidents
 | `PULSE_CORS_ORIGINS` | empty | Comma-separated exact browser origins; wildcard `*` is rejected |
 | `PULSE_PORT` | `8000` | Host port used by Docker Compose |
 
-In development, `/api/v1` endpoints are open only when no API key is configured. When a key is configured, every data endpoint checks it using a constant-time comparison. In production, `/api/v1` endpoints return HTTP `503` until `PULSE_API_KEY` is configured. The shared key is a simple deployment guard, not a replacement for enterprise identity, user roles, or audit attribution.
+In development, `/api/v1` endpoints are open only when no API key is configured. When a key is configured, every data endpoint checks it using a constant-time comparison. In production, `/api/v1` endpoints return HTTP `503` until `PULSE_API_KEY` is configured; configured production keys must be at least 32 characters. The shared key is a simple deployment guard, not a replacement for enterprise identity, user roles, or audit attribution.
 
 ## Architecture
 

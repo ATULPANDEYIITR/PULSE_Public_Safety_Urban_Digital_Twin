@@ -7,7 +7,7 @@ The current `main` branch is the supported line. Report vulnerabilities through 
 ## Security controls
 
 - All `/api/v1` data endpoints accept a shared `X-API-Key`; when configured, comparison uses a constant-time function.
-- Production mode rejects API data access until `PULSE_API_KEY` is configured.
+- Production mode rejects API data access until `PULSE_API_KEY` is configured; production keys must be at least 32 characters.
 - Unknown request fields are rejected; incident records do not define person-identifying attributes.
 - SQLite statements use bound parameters; lifecycle updates execute atomically.
 - CORS uses explicit origins and rejects a wildcard origin.

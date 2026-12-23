@@ -208,6 +208,32 @@ def test_production_disables_writes_without_an_api_key(tmp_path) -> None:
     assert read_response.status_code == 503
 
 
+def test_production_rejects_short_api_key(tmp_path) -> None:
+    try:
+        create_app(
+            database_path=tmp_path / "weak-key.db",
+            api_key="weak-key",
+            environment="production",
+        )
+    except ValueError as error:
+        assert "at least 32 characters" in str(error)
+    else:
+        raise AssertionError("A short production API key must be rejected")
+
+
+def test_wildcard_cors_origin_is_rejected(tmp_path) -> None:
+    try:
+        create_app(
+            database_path=tmp_path / "wildcard-cors.db",
+            environment="test",
+            cors_origins=["*"],
+        )
+    except ValueError as error:
+        assert "wildcard is not allowed" in str(error)
+    else:
+        raise AssertionError("Wildcard CORS must be rejected")
+
+
 def test_data_persists_after_application_restart(tmp_path) -> None:
     database_path = tmp_path / "persistent.db"
     first_app = create_app(database_path=database_path, api_key="same-key", environment="test")

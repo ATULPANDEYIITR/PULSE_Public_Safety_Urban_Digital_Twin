@@ -23,6 +23,16 @@ class Settings:
     api_key: str | None = None
     cors_origins: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        if self.environment not in {"development", "test", "production"}:
+            raise ValueError("environment must be development, test, or production")
+        if not self.database_path:
+            raise ValueError("database_path must not be empty")
+        if self.environment == "production" and self.api_key and len(self.api_key) < 32:
+            raise ValueError("PULSE_API_KEY must contain at least 32 characters in production")
+        if "*" in self.cors_origins:
+            raise ValueError("CORS origins must be explicit; wildcard is not allowed")
+
     @classmethod
     def from_environment(cls) -> Settings:
         environment = os.getenv("PULSE_ENVIRONMENT", "development").strip().lower()

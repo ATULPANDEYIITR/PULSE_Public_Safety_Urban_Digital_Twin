@@ -12,7 +12,7 @@ A backup branch named `backup-before-agent` was created at that original commit.
 - Added SQLite persistence, severity/status/zone summary queries, and GeoJSON map snapshots.
 - Added validation, safe parameterized queries, atomic lifecycle updates, and API-key protection for writes.
 - Added API-key protection for all data routes, a production API-access gate, readiness/liveness endpoints, security headers, and explicit CORS origins.
-- Added ten API tests covering validation, access control for reads and writes, status transitions, filters, SQL-safe query values, persistence, and GeoJSON.
+- Added twelve API tests covering validation, access control for reads and writes, status transitions, filters, SQL-safe query values, persistence, and GeoJSON.
 - Added requirements, Python project configuration, Dockerfile, Compose configuration, CI workflow, and operational documentation.
 
 ## Verification so far
