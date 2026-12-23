@@ -26,6 +26,11 @@ class IncidentStatus(str, Enum):
     FALSE_ALARM = "false_alarm"
 
 
+class IncidentEventType(str, Enum):
+    CREATED = "created"
+    STATUS_CHANGED = "status_changed"
+
+
 class IncidentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -86,3 +91,12 @@ class OverviewResponse(BaseModel):
     by_status: dict[str, int]
     by_severity: dict[str, int]
     by_zone: list[dict[str, int | str]]
+
+
+class IncidentEventResponse(BaseModel):
+    id: int
+    incident_id: str
+    event_type: IncidentEventType
+    from_status: IncidentStatus | None
+    to_status: IncidentStatus
+    occurred_at: datetime

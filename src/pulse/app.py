@@ -16,6 +16,7 @@ from pulse.repository import IncidentNotFound, InvalidStatusTransition, SQLiteRe
 from pulse.schemas import (
     HealthResponse,
     IncidentCreate,
+    IncidentEventResponse,
     IncidentResponse,
     IncidentStatus,
     IncidentStatusUpdate,
@@ -171,6 +172,25 @@ def create_app(
         if incident is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
         return incident
+
+    @application.get(
+        "/api/v1/incidents/{incident_id}/events",
+        response_model=list[IncidentEventResponse],
+        tags=["incidents"],
+        dependencies=[Depends(require_api_access)],
+    )
+    def incident_events(
+        incident_id: str,
+        request: Request,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        events = request.app.state.repository.get_incident_events(
+            incident_id, limit=limit, offset=offset
+        )
+        if events is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+        return events
 
     @application.patch(
         "/api/v1/incidents/{incident_id}/status",

@@ -126,12 +126,60 @@ def test_status_lifecycle_and_conflict_handling(
 
 def test_missing_incident_returns_404(client: TestClient, auth_headers: dict[str, str]) -> None:
     assert client.get("/api/v1/incidents/not-a-real-id", headers=auth_headers).status_code == 404
+    assert (
+        client.get("/api/v1/incidents/not-a-real-id/events", headers=auth_headers).status_code
+        == 404
+    )
     response = client.patch(
         "/api/v1/incidents/not-a-real-id/status",
         json={"status": "acknowledged"},
         headers=auth_headers,
     )
     assert response.status_code == 404
+
+
+def test_incident_event_history_is_chronological_and_idempotent(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    created = create_incident(client, auth_headers)
+    url = f"/api/v1/incidents/{created['id']}/events"
+
+    assert client.get(url).status_code == 401
+    initial = client.get(url, headers=auth_headers)
+    assert initial.status_code == 200
+    assert len(initial.json()) == 1
+    assert initial.json()[0]["event_type"] == "created"
+    assert initial.json()[0]["from_status"] is None
+    assert initial.json()[0]["to_status"] == "open"
+
+    transition = client.patch(
+        f"/api/v1/incidents/{created['id']}/status",
+        json={"status": "acknowledged"},
+        headers=auth_headers,
+    )
+    assert transition.status_code == 200
+
+    repeated = client.patch(
+        f"/api/v1/incidents/{created['id']}/status",
+        json={"status": "acknowledged"},
+        headers=auth_headers,
+    )
+    assert repeated.status_code == 200
+
+    history = client.get(url, headers=auth_headers)
+    assert history.status_code == 200
+    assert [
+        (event["event_type"], event["from_status"], event["to_status"])
+        for event in history.json()
+    ] == [
+        ("created", None, "open"),
+        ("status_changed", "open", "acknowledged"),
+    ]
+
+    second_page = client.get(url, params={"limit": 1, "offset": 1}, headers=auth_headers)
+    assert second_page.status_code == 200
+    assert len(second_page.json()) == 1
+    assert second_page.json()[0]["event_type"] == "status_changed"
 
 
 def test_filters_pagination_and_sql_safe_zone_values(

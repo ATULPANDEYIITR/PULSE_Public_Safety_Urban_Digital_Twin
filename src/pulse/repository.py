@@ -94,6 +94,33 @@ class SQLiteRepository:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_incidents_zone_status ON incidents(zone_id, status)"
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS incident_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE RESTRICT,
+                    event_type TEXT NOT NULL CHECK (
+                        event_type IN ('created', 'status_changed')
+                    ),
+                    from_status TEXT,
+                    to_status TEXT NOT NULL CHECK (
+                        to_status IN (
+                            'open', 'acknowledged', 'dispatched', 'resolved', 'false_alarm'
+                        )
+                    ),
+                    occurred_at TEXT NOT NULL,
+                    CHECK (
+                        (event_type = 'created' AND from_status IS NULL AND to_status = 'open')
+                        OR
+                        (event_type = 'status_changed' AND from_status IS NOT NULL)
+                    )
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_incident_events_incident_id "
+                "ON incident_events(incident_id, id)"
+            )
 
     @staticmethod
     def _to_dict(row: sqlite3.Row) -> dict[str, object]:
@@ -127,6 +154,20 @@ class SQLiteRepository:
                     values["latitude"],
                     values["longitude"],
                     timestamp,
+                    timestamp,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO incident_events (
+                    incident_id, event_type, from_status, to_status, occurred_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    incident_id,
+                    "created",
+                    None,
+                    IncidentStatus.OPEN.value,
                     timestamp,
                 ),
             )
@@ -191,9 +232,24 @@ class SQLiteRepository:
                 raise InvalidStatusTransition(
                     f"Cannot move an incident from {current_status.value} to {new_status.value}"
                 )
+            updated_at = _utc_now()
             connection.execute(
                 "UPDATE incidents SET status = ?, updated_at = ? WHERE id = ?",
-                (new_status.value, _utc_now(), incident_id),
+                (new_status.value, updated_at, incident_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO incident_events (
+                    incident_id, event_type, from_status, to_status, occurred_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    incident_id,
+                    "status_changed",
+                    current_status.value,
+                    new_status.value,
+                    updated_at,
+                ),
             )
             updated = connection.execute(
                 "SELECT * FROM incidents WHERE id = ?", (incident_id,)
@@ -201,6 +257,28 @@ class SQLiteRepository:
         if updated is None:
             raise RuntimeError("Incident update completed but could not be retrieved")
         return self._to_dict(updated)
+
+    def get_incident_events(
+        self, incident_id: str, *, limit: int, offset: int
+    ) -> list[dict[str, object]] | None:
+        """Return a paginated, chronological event history or None for a missing incident."""
+        with self._connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM incidents WHERE id = ?", (incident_id,)
+            ).fetchone()
+            if exists is None:
+                return None
+            rows = connection.execute(
+                """
+                SELECT id, incident_id, event_type, from_status, to_status, occurred_at
+                FROM incident_events
+                WHERE incident_id = ?
+                ORDER BY id ASC
+                LIMIT ? OFFSET ?
+                """,
+                (incident_id, limit, offset),
+            ).fetchall()
+        return [self._to_dict(row) for row in rows]
 
     def overview(self) -> dict[str, object]:
         with self._connection() as connection:
