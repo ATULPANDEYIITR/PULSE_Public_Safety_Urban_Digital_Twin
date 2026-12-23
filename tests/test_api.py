@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import sqlite3
+from uuid import UUID
+
+import pytest
 from fastapi.testclient import TestClient
 
 from pulse.app import create_app
@@ -32,6 +36,33 @@ def test_health_endpoints_and_security_headers(client: TestClient) -> None:
     assert ready.headers["x-content-type-options"] == "nosniff"
     assert ready.headers["x-frame-options"] == "DENY"
     assert ready.headers["cache-control"] == "no-store"
+    request_id = ready.headers["x-request-id"]
+    assert str(UUID(request_id)) == request_id
+
+
+def test_incident_event_history_is_append_only(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    created = create_incident(client, auth_headers)
+    repository = client.app.state.repository
+
+    update_statement = (
+        "UPDATE incident_events SET to_status = 'resolved' WHERE incident_id = ?"
+    )
+    delete_statement = "DELETE FROM incident_events WHERE incident_id = ?"
+
+    for statement in (update_statement, delete_statement):
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            with repository._connection() as connection:
+                connection.execute(statement, (created["id"],))
+
+    history = client.get(
+        f"/api/v1/incidents/{created['id']}/events",
+        headers=auth_headers,
+    )
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["to_status"] == "open"
 
 
 def test_readiness_fails_when_required_schema_is_missing(client: TestClient) -> None:

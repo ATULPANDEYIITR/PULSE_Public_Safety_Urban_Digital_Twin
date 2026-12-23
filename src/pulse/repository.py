@@ -146,6 +146,24 @@ class SQLiteRepository:
                 "CREATE INDEX IF NOT EXISTS idx_incident_events_incident_id "
                 "ON incident_events(incident_id, id)"
             )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS incident_events_prevent_update
+                BEFORE UPDATE ON incident_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'incident_events is append-only');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS incident_events_prevent_delete
+                BEFORE DELETE ON incident_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'incident_events is append-only');
+                END
+                """
+            )
 
     @staticmethod
     def _to_dict(row: sqlite3.Row) -> dict[str, object]:

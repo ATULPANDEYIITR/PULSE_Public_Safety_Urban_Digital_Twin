@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hmac
+import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +25,8 @@ from pulse.schemas import (
     IncidentStatusUpdate,
     OverviewResponse,
 )
+
+logger = logging.getLogger("pulse.http")
 
 
 def create_app(
@@ -82,11 +87,34 @@ def create_app(
 
     @application.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        request_id = str(uuid4())
+        request.state.request_id = request_id
+        started_at = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception(
+                "request_failed request_id=%s method=%s path=%s duration_ms=%.2f",
+                request_id,
+                request.method,
+                request.url.path,
+                (time.perf_counter() - started_at) * 1000,
+            )
+            raise
+
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "request_completed request_id=%s method=%s path=%s status_code=%s duration_ms=%.2f",
+            request_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            (time.perf_counter() - started_at) * 1000,
+        )
         return response
 
     def require_api_access(
