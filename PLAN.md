@@ -18,7 +18,7 @@ Build an API-first public-safety urban digital-twin reference service. The initi
 - [x] Add CI, Docker, and Compose deployment configuration.
 - [x] Document setup, endpoints, configuration, architecture, deployment, security, and limits.
 - [ ] Run fresh-clone verification and confirm hosted CI status.
-- [ ] Create the requested \`backup-before-agent\` tag and a release tag (connector cannot create tags; local GitHub network access is unavailable).
+- [ ] Create the requested `backup-before-agent` tag and a release tag (connector cannot create tags; local GitHub network access is unavailable).
 - [ ] Deploy to a live host (no deployment credentials or target environment are configured).
 
 ## Prioritized milestones

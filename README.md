@@ -7,12 +7,12 @@ PULSE is an API-first reference service for recording public-safety incidents an
 ## Features
 
 - Validated incident intake with category, severity, zone, optional coordinates, and timestamps.
-- Controlled incident lifecycle: \`open → acknowledged → dispatched → resolved\`, with a \`false_alarm\` terminal state.
+- Controlled incident lifecycle: `open → acknowledged → dispatched → resolved`, with a `false_alarm` terminal state.
 - Filtered and paginated incident queries.
 - Overview counts by status, severity, and zone.
-- GeoJSON \`FeatureCollection\` snapshot for incidents with coordinates.
+- GeoJSON `FeatureCollection` snapshot for incidents with coordinates.
 - SQLite persistence with parameterized SQL, WAL mode, and indexes for common queries.
-- Optional \`X-API-Key\` protection for write endpoints. Production mode disables writes until a key is configured.
+`X-API-Key` protection for all data endpoints. Production mode disables API data access until a key is configured.
 - Liveness and readiness checks, security response headers, and explicit-origin CORS configuration.
 - Docker image and a hardened local Compose deployment.
 
@@ -28,129 +28,129 @@ PULSE is an API-first reference service for recording public-safety incidents an
 
 ### 1. Create an environment
 
-\`\`\`powershell
+```powershell
 py -3.13 -m venv .venv
 .\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
-\`\`\`
+```
 
 Python 3.11 or later is supported. The commands above use Python 3.13 on Windows.
 
 ### 2. Configure and run
 
-Copy \`.env.example\` to \`.env\` and adjust the values for your environment. The application reads environment variables directly; the \`.env\` file is a template for local configuration and is not loaded automatically by Python.
+Copy `.env.example` to `.env` and adjust the values for your environment. The application reads environment variables directly; the `.env` file is a template for local configuration and is not loaded automatically by Python.
 
-\`\`\`powershell
+```powershell
 $env:PULSE_ENVIRONMENT = "development"
 $env:PULSE_DATABASE_PATH = ".\\data\\pulse.db"
 $env:PULSE_API_KEY = "local-development-key"
 $env:PYTHONPATH = ".\\src"
 uvicorn pulse.app:app --reload
-\`\`\`
+```
 
-The API is available at \`http://127.0.0.1:8000\`. Interactive API documentation is at \`/docs\`, and the OpenAPI document is at \`/openapi.json\`.
+The API is available at `http://127.0.0.1:8000`. Interactive API documentation is at `/docs`, and the OpenAPI document is at `/openapi.json`.
 
-You can also run \`python main.py\` to start Uvicorn on \`127.0.0.1:8000\` without hot reload.
+You can also run `python main.py` to start Uvicorn on `127.0.0.1:8000` without hot reload.
 
 ### 3. Verify
 
-\`\`\`powershell
+```powershell
 $env:PYTHONPATH = ".\\src"
 pytest -q
 ruff check .
-\`\`\`
+```
 
 ## API usage
 
-When \`PULSE_API_KEY\` is configured, send it as \`X-API-Key\` for write operations. Read endpoints are intended to return operational incident data and do not require the key.
+When `PULSE_API_KEY` is configured, send it as `X-API-Key` for every `/api/v1` endpoint. Only the root and health checks are public. In development, the data API is open only when no key is configured. In production, all `/api/v1` routes return HTTP `503` until a key is configured.
 
 Create a fictional incident:
 
-\`\`\`powershell
-curl.exe -X POST "http://127.0.0.1:8000/api/v1/incidents" \`
-  -H "Content-Type: application/json" \`
-  -H "X-API-Key: local-development-key" \`
+```powershell
+curl.exe -X POST "http://127.0.0.1:8000/api/v1/incidents" `
+  -H "Content-Type: application/json" `
+  -H "X-API-Key: local-development-key" `
   -d '{"title":"Road obstruction at junction","category":"traffic","severity":3,"description":"A fallen branch is blocking one lane.","zone_id":"CENTRAL-01","latitude":26.8467,"longitude":80.9462}'
-\`\`\`
+```
 
 List incidents and filter by zone or status:
 
-\`\`\`powershell
+```powershell
 curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&limit=25&offset=0"
-\`\`\`
+```
 
 Advance an incident through its workflow (replace the example ID with the returned incident ID):
 
-\`\`\`powershell
-curl.exe -X PATCH "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/status" \`
-  -H "Content-Type: application/json" \`
-  -H "X-API-Key: local-development-key" \`
+```powershell
+curl.exe -X PATCH "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/status" `
+  -H "Content-Type: application/json" `
+  -H "X-API-Key: local-development-key" `
   -d '{"status":"acknowledged"}'
-\`\`\`
+```
 
 Retrieve the city-level summaries and map feed:
 
-\`\`\`powershell
+```powershell
 curl.exe "http://127.0.0.1:8000/api/v1/overview"
 curl.exe "http://127.0.0.1:8000/api/v1/zones"
 curl.exe "http://127.0.0.1:8000/api/v1/twin/snapshot"
-\`\`\`
+```
 
 ### Endpoint reference
 
 | Method | Path | Purpose | Access |
 |---|---|---|---|
-| \`GET\` | \`/\` | Service metadata | Public |
-| \`GET\` | \`/health/live\` | Process liveness | Public |
-| \`GET\` | \`/health/ready\` | Database readiness | Public |
-| \`GET\` | \`/api/v1/incidents\` | List, filter, and paginate incidents | Public |
-| \`POST\` | \`/api/v1/incidents\` | Create an incident | API key for configured/production deployments |
-| \`GET\` | \`/api/v1/incidents/{incident_id}\` | Retrieve an incident | Public |
-| \`PATCH\` | \`/api/v1/incidents/{incident_id}/status\` | Advance incident status | API key for configured/production deployments |
-| \`GET\` | \`/api/v1/overview\` | Incident totals and breakdowns | Public |
-| \`GET\` | \`/api/v1/zones\` | Incident counts grouped by zone | Public |
-| \`GET\` | \`/api/v1/twin/snapshot\` | GeoJSON point features | Public |
+| `GET` | `/` | Service metadata | Public |
+| `GET` | `/health/live` | Process liveness | Public |
+| `GET` | `/health/ready` | Database readiness | Public |
+| `GET` | `/api/v1/incidents` | List, filter, and paginate incidents | API key for configured/production deployments |
+| `POST` | `/api/v1/incidents` | Create an incident | API key for configured/production deployments |
+| `GET` | `/api/v1/incidents/{incident_id}` | Retrieve an incident | API key for configured/production deployments |
+| `PATCH` | `/api/v1/incidents/{incident_id}/status` | Advance incident status | API key for configured/production deployments |
+| `GET` | `/api/v1/overview` | Incident totals and breakdowns | API key for configured/production deployments |
+| `GET` | `/api/v1/zones` | Incident counts grouped by zone | API key for configured/production deployments |
+| `GET` | `/api/v1/twin/snapshot` | GeoJSON point features | API key for configured/production deployments |
 
 ### Incident validation and lifecycle
 
-- \`title\`: 3–120 characters.
-- \`category\`: \`fire\`, \`medical\`, \`traffic\`, \`infrastructure\`, \`environmental\`, \`public_hazard\`, or \`other\`.
-- \`severity\`: integer from 1 (lowest) to 5 (highest).
-- \`description\`: up to 1,000 characters.
-- \`zone_id\`: optional identifier containing letters, numbers, dots, underscores, or hyphens.
-- \`latitude\` and \`longitude\`: optional, but must be submitted together and stay within geographic bounds.
+- `title`: 3–120 characters.
+- `category`: `fire`, `medical`, `traffic`, `infrastructure`, `environmental`, `public_hazard`, or `other`.
+- `severity`: integer from 1 (lowest) to 5 (highest).
+- `description`: up to 1,000 characters.
+- `zone_id`: optional identifier containing letters, numbers, dots, underscores, or hyphens.
+- `latitude` and `longitude`: optional, but must be submitted together and stay within geographic bounds.
 - Unknown request fields are rejected. There are no person-name, face, device-identifier, or individual-tracking fields in the incident schema.
 
 Allowed status changes:
 
 | Current status | Allowed next status |
 |---|---|
-| \`open\` | \`acknowledged\`, \`false_alarm\` |
-| \`acknowledged\` | \`dispatched\`, \`resolved\`, \`false_alarm\` |
-| \`dispatched\` | \`resolved\`, \`false_alarm\` |
-| \`resolved\` | Terminal |
-| \`false_alarm\` | Terminal |
+| `open` | `acknowledged`, `false_alarm` |
+| `acknowledged` | `dispatched`, `resolved`, `false_alarm` |
+| `dispatched` | `resolved`, `false_alarm` |
+| `resolved` | Terminal |
+| `false_alarm` | Terminal |
 
-A repeated request to set the current status is idempotent. An invalid transition returns HTTP \`409\`; a missing incident returns HTTP \`404\`.
+A repeated request to set the current status is idempotent. An invalid transition returns HTTP `409`; a missing incident returns HTTP `404`.
 
-GeoJSON follows the standard coordinate order \`[longitude, latitude]\`. Incidents without coordinates remain available through the incident and overview APIs but are omitted from the map snapshot.
+GeoJSON follows the standard coordinate order `[longitude, latitude]`. Incidents without coordinates remain available through the incident and overview APIs but are omitted from the map snapshot.
 
 ## Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| \`PULSE_ENVIRONMENT\` | \`development\` | \`development\`, \`test\`, or \`production\` |
-| \`PULSE_DATABASE_PATH\` | \`./data/pulse.db\` | SQLite database file path |
-| \`PULSE_API_KEY\` | unset | Shared key required for writes when configured; mandatory for enabling writes in production |
-| \`PULSE_CORS_ORIGINS\` | empty | Comma-separated exact browser origins; wildcard \`*\` is rejected |
-| \`PULSE_PORT\` | \`8000\` | Host port used by Docker Compose |
+| `PULSE_ENVIRONMENT` | `development` | `development`, `test`, or `production` |
+| `PULSE_DATABASE_PATH` | `./data/pulse.db` | SQLite database file path |
+| `PULSE_API_KEY` | unset | Shared key required for writes when configured; mandatory for enabling writes in production |
+| `PULSE_CORS_ORIGINS` | empty | Comma-separated exact browser origins; wildcard `*` is rejected |
+| `PULSE_PORT` | `8000` | Host port used by Docker Compose |
 
-In development, write endpoints are open only when no API key is configured. When a key is configured, the key is checked using a constant-time comparison. In production, write endpoints return HTTP \`503\` until \`PULSE_API_KEY\` is configured. The shared key is a simple deployment guard, not a replacement for enterprise identity, user roles, or audit attribution.
+In development, `/api/v1` endpoints are open only when no API key is configured. When a key is configured, every data endpoint checks it using a constant-time comparison. In production, `/api/v1` endpoints return HTTP `503` until `PULSE_API_KEY` is configured. The shared key is a simple deployment guard, not a replacement for enterprise identity, user roles, or audit attribution.
 
 ## Architecture
 
-\`\`\`text
+```text
 HTTP client / GIS client
         |
         v
@@ -164,55 +164,55 @@ SQLite repository
         +---- incidents table and indexes
         +---- operational aggregate queries
         +---- GeoJSON feature generation
-\`\`\`
+```
 
-- \`src/pulse/app.py\`: app factory, middleware, health and API routes.
-- \`src/pulse/config.py\`: environment-backed settings.
-- \`src/pulse/schemas.py\`: request and response validation.
-- \`src/pulse/repository.py\`: SQLite schema, persistence, lifecycle constraints, summaries, and GeoJSON.
-- \`tests/\`: API, validation, authorization, workflow, persistence, and output tests.
+- `src/pulse/app.py`: app factory, middleware, health and API routes.
+- `src/pulse/config.py`: environment-backed settings.
+- `src/pulse/schemas.py`: request and response validation.
+- `src/pulse/repository.py`: SQLite schema, persistence, lifecycle constraints, summaries, and GeoJSON.
+- `tests/`: API, validation, authorization, workflow, persistence, and output tests.
 
-The zone view is derived from \`zone_id\` values present on incidents. Zone boundaries, base maps, sensor adapters, and a browser dashboard are not included in this repository's current scope.
+The zone view is derived from `zone_id` values present on incidents. Zone boundaries, base maps, sensor adapters, and a browser dashboard are not included in this repository's current scope.
 
 ## Docker deployment
 
-The Compose configuration binds the service to \`127.0.0.1\` by default, uses a persistent named volume, runs as a non-root user, drops Linux capabilities, enables a read-only root filesystem, and provides a readiness health check.
+The Compose configuration binds the service to `127.0.0.1` by default, uses a persistent named volume, runs as a non-root user, drops Linux capabilities, enables a read-only root filesystem, and provides a readiness health check.
 
-1. Copy \`.env.example\` to \`.env\`.
-2. Set a unique high-entropy \`PULSE_API_KEY\` in \`.env\` before starting the production-mode container. Keep \`.env\` out of source control.
+1. Copy `.env.example` to `.env`.
+2. Set a unique high-entropy `PULSE_API_KEY` in `.env` before starting the production-mode container. Keep `.env` out of source control.
 3. Start the service:
 
-\`\`\`powershell
+```powershell
 docker compose up --build -d
 docker compose ps
 docker compose logs -f pulse-api
-\`\`\`
+```
 
 The service listens on the configured host port, bound to loopback. Put it behind an organization-managed TLS reverse proxy or gateway with network restrictions before exposing it to other systems. The Compose file does not provision a cloud account, DNS, TLS certificates, or external monitoring.
 
-Stop the service with \`docker compose down\`. The named \`pulse-data\` volume is retained. Do not use \`docker compose down -v\` unless you intentionally want to delete the local database volume.
+Stop the service with `docker compose down`. The named `pulse-data` volume is retained. Do not use `docker compose down -v` unless you intentionally want to delete the local database volume.
 
 ## Testing and quality checks
 
-\`\`\`powershell
+```powershell
 pip install -r requirements-dev.txt
 $env:PYTHONPATH = ".\\src"
 pytest -q
 ruff check .
 python -m compileall -q src tests main.py
-\`\`\`
+```
 
-GitHub Actions runs Ruff, pytest, and Python compilation on Python 3.11, 3.12, and 3.13 for pushes and pull requests targeting \`main\`.
+GitHub Actions runs Ruff, pytest, and Python compilation on Python 3.11, 3.12, and 3.13 for pushes and pull requests targeting `main`.
 
 ## Operations and troubleshooting
 
-- **HTTP 401 on writes:** send the configured \`X-API-Key\` value.
-- **HTTP 503 on production writes:** set \`PULSE_API_KEY\` and restart the service.
+- **HTTP 401 on writes:** send the configured `X-API-Key` value.
+- **HTTP 503 on production writes:** set `PULSE_API_KEY` and restart the service.
 - **HTTP 422:** check the category, severity range, zone identifier, extra fields, and paired coordinate requirement.
 - **HTTP 409:** the requested status change is not allowed by the incident lifecycle.
-- **Database is not ready:** verify the database path is writable by the \`pulse\` user and that the persistent volume is mounted.
-- **Browser CORS error:** add the exact frontend origin to \`PULSE_CORS_ORIGINS\`, then restart. Do not use \`*\`.
-- **Port already in use:** change \`PULSE_PORT\` in \`.env\`.
+- **Database is not ready:** verify the database path is writable by the `pulse` user and that the persistent volume is mounted.
+- **Browser CORS error:** add the exact frontend origin to `PULSE_CORS_ORIGINS`, then restart. Do not use `*`.
+- **Port already in use:** change `PULSE_PORT` in `.env`.
 
 Back up the SQLite database using a consistent SQLite backup procedure while the application is running. For a production installation, add tested off-host backups, retention rules, monitoring, key rotation, an enterprise identity provider, and a database migration process before operational reliance.
 

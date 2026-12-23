@@ -40,11 +40,11 @@ def test_create_get_and_list_incident(client: TestClient, auth_headers: dict[str
     assert created["status"] == "open"
     assert created["reported_at"].endswith("Z")
 
-    fetched = client.get(f"/api/v1/incidents/{created['id']}")
+    fetched = client.get(f"/api/v1/incidents/{created['id']}", headers=auth_headers)
     assert fetched.status_code == 200
     assert fetched.json()["id"] == created["id"]
 
-    listed = client.get("/api/v1/incidents")
+    listed = client.get("/api/v1/incidents", headers=auth_headers)
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [created["id"]]
 
@@ -52,6 +52,7 @@ def test_create_get_and_list_incident(client: TestClient, auth_headers: dict[str
 def test_write_endpoints_require_configured_api_key(client: TestClient) -> None:
     response = client.post("/api/v1/incidents", json=INCIDENT)
     assert response.status_code == 401
+    assert client.get("/api/v1/overview").status_code == 401
 
     invalid = client.post(
         "/api/v1/incidents", json=INCIDENT, headers={"X-API-Key": "wrong"}
@@ -124,7 +125,7 @@ def test_status_lifecycle_and_conflict_handling(
 
 
 def test_missing_incident_returns_404(client: TestClient, auth_headers: dict[str, str]) -> None:
-    assert client.get("/api/v1/incidents/not-a-real-id").status_code == 404
+    assert client.get("/api/v1/incidents/not-a-real-id", headers=auth_headers).status_code == 404
     response = client.patch(
         "/api/v1/incidents/not-a-real-id/status",
         json={"status": "acknowledged"},
@@ -146,16 +147,22 @@ def test_filters_pagination_and_sql_safe_zone_values(
     }
     create_incident(client, auth_headers, second)
 
-    filtered = client.get("/api/v1/incidents?severity=5&zone_id=WEST-02")
+    filtered = client.get(
+        "/api/v1/incidents?severity=5&zone_id=WEST-02", headers=auth_headers
+    )
     assert filtered.status_code == 200
     assert len(filtered.json()) == 1
     assert filtered.json()[0]["zone_id"] == "WEST-02"
 
-    paged = client.get("/api/v1/incidents?limit=1&offset=1")
+    paged = client.get("/api/v1/incidents?limit=1&offset=1", headers=auth_headers)
     assert paged.status_code == 200
     assert len(paged.json()) == 1
 
-    hostile_value = client.get("/api/v1/incidents", params={"zone_id": "' OR 1=1 --"})
+    hostile_value = client.get(
+        "/api/v1/incidents",
+        params={"zone_id": "' OR 1=1 --"},
+        headers=auth_headers,
+    )
     assert hostile_value.status_code == 200
     assert hostile_value.json() == []
 
@@ -170,7 +177,7 @@ def test_overview_and_geojson_snapshot(client: TestClient, auth_headers: dict[st
     }
     create_incident(client, auth_headers, unmapped)
 
-    overview = client.get("/api/v1/overview").json()
+    overview = client.get("/api/v1/overview", headers=auth_headers).json()
     assert overview["total_incidents"] == 2
     assert overview["active_incidents"] == 2
     assert overview["by_severity"]["3"] == 1
@@ -180,7 +187,7 @@ def test_overview_and_geojson_snapshot(client: TestClient, auth_headers: dict[st
         {"zone_id": "NORTH-03", "incident_count": 1},
     ]
 
-    snapshot = client.get("/api/v1/twin/snapshot").json()
+    snapshot = client.get("/api/v1/twin/snapshot", headers=auth_headers).json()
     assert snapshot["type"] == "FeatureCollection"
     assert len(snapshot["features"]) == 1
     feature = snapshot["features"][0]
@@ -196,7 +203,9 @@ def test_production_disables_writes_without_an_api_key(tmp_path) -> None:
     )
     with TestClient(application) as production_client:
         response = production_client.post("/api/v1/incidents", json=INCIDENT)
+        read_response = production_client.get("/api/v1/overview")
     assert response.status_code == 503
+    assert read_response.status_code == 503
 
 
 def test_data_persists_after_application_restart(tmp_path) -> None:
@@ -207,6 +216,9 @@ def test_data_persists_after_application_restart(tmp_path) -> None:
 
     second_app = create_app(database_path=database_path, api_key="same-key", environment="test")
     with TestClient(second_app) as second_client:
-        response = second_client.get(f"/api/v1/incidents/{created['id']}")
+        response = second_client.get(
+            f"/api/v1/incidents/{created['id']}",
+            headers={"X-API-Key": "same-key"},
+        )
     assert response.status_code == 200
     assert response.json()["id"] == created["id"]

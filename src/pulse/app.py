@@ -85,7 +85,7 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    def require_write_access(
+    def require_api_access(
         request: Request,
         x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
     ) -> None:
@@ -132,6 +132,7 @@ def create_app(
         "/api/v1/incidents",
         response_model=list[IncidentResponse],
         tags=["incidents"],
+        dependencies=[Depends(require_api_access)],
     )
     def list_incidents(
         request: Request,
@@ -154,7 +155,7 @@ def create_app(
         response_model=IncidentResponse,
         status_code=status.HTTP_201_CREATED,
         tags=["incidents"],
-        dependencies=[Depends(require_write_access)],
+        dependencies=[Depends(require_api_access)],
     )
     def create_incident(payload: IncidentCreate, request: Request) -> dict[str, object]:
         return request.app.state.repository.create_incident(payload)
@@ -163,6 +164,7 @@ def create_app(
         "/api/v1/incidents/{incident_id}",
         response_model=IncidentResponse,
         tags=["incidents"],
+        dependencies=[Depends(require_api_access)],
     )
     def get_incident(incident_id: str, request: Request) -> dict[str, object]:
         incident = request.app.state.repository.get_incident(incident_id)
@@ -174,7 +176,7 @@ def create_app(
         "/api/v1/incidents/{incident_id}/status",
         response_model=IncidentResponse,
         tags=["incidents"],
-        dependencies=[Depends(require_write_access)],
+        dependencies=[Depends(require_api_access)],
     )
     def update_incident_status(
         incident_id: str,
@@ -194,16 +196,25 @@ def create_app(
         "/api/v1/overview",
         response_model=OverviewResponse,
         tags=["digital twin"],
+        dependencies=[Depends(require_api_access)],
     )
     def overview(request: Request) -> dict[str, object]:
         return request.app.state.repository.overview()
 
-    @application.get("/api/v1/zones", tags=["digital twin"])
+    @application.get(
+        "/api/v1/zones",
+        tags=["digital twin"],
+        dependencies=[Depends(require_api_access)],
+    )
     def zones(request: Request) -> dict[str, object]:
         summary = request.app.state.repository.overview()
         return {"zones": summary["by_zone"]}
 
-    @application.get("/api/v1/twin/snapshot", tags=["digital twin"])
+    @application.get(
+        "/api/v1/twin/snapshot",
+        tags=["digital twin"],
+        dependencies=[Depends(require_api_access)],
+    )
     def twin_snapshot(request: Request) -> dict[str, object]:
         return {
             "type": "FeatureCollection",
