@@ -55,7 +55,7 @@ def _spreadsheet_safe_text(value: object) -> str:
     first_non_whitespace = text_value.lstrip()
     if (
         first_non_whitespace.startswith(("=", "+", "-", "@"))
-        or text_value.startswith(("\\t", "\\r"))
+        or text_value.startswith(("\t", "\r"))
     ):
         return "'" + text_value
     return text_value
@@ -64,7 +64,7 @@ def _spreadsheet_safe_text(value: object) -> str:
 def _iter_incident_csv(rows: list[dict[str, object]]) -> Iterator[str]:
     """Yield a bounded incident export one CSV record at a time."""
     buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\\r\\n")
+    writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(_CSV_COLUMNS)
     yield buffer.getvalue()
     buffer.seek(0)
