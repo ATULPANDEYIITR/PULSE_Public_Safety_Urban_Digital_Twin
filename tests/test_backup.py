@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.backup_sqlite import backup_database, restore_database
+from pulse.backup import backup_database, restore_database
 
 
 def create_database(path: Path, value: str) -> None:
