@@ -218,6 +218,8 @@ The service listens on the configured host port, bound to loopback. Put it behin
 
 Stop the service with `docker compose down`. The named `pulse-data` volume is retained. Do not use `docker compose down -v` unless you intentionally want to delete the local database volume.
 
+For consistent SQLite backups and verified restores, follow [the deployment runbook](docs/DEPLOYMENT_RUNBOOK.md). The standard-library utility is included in the container at `/app/scripts/backup_sqlite.py`; copy backups off-host and encrypt them according to your retention policy.
+
 ## Testing and quality checks
 
 ```powershell

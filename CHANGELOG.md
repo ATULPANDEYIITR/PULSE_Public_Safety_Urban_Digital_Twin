@@ -2,6 +2,16 @@
 
 All notable project changes are documented here.
 
+## 1.4.0 - 2026-12-26
+
+### Added
+
+- Consistent SQLite online-backup and integrity-verified restore utility using the Python standard library.
+- Docker deployment runbook for key setup, health verification, backup export and restore.
+- CI JavaScript syntax validation and compilation coverage for operational scripts.
+- Container image now includes the database backup/restore utility.
+
+
 ## 1.3.0 - 2026-12-26
 
 ### Added

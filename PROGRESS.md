@@ -57,3 +57,12 @@ A backup branch named `backup-before-agent` was created at that original commit.
 - Added Content Security Policy, DOM text rendering for incident-supplied strings, server-side parameterized text search, and pagination metadata headers.
 - Added regression tests for the console route/assets, CSP, search, CSV search parity and pagination metadata.
 - CI validation for this milestone is pending; no result is claimed until GitHub Actions completes.
+
+
+## 1.4.0 deployment operations (2026-12-26)
+
+- Added a standard-library SQLite online-backup utility with integrity verification and atomic output/restore.
+- Added a Docker deployment runbook with production-key setup, service checks, off-host backup export and restore commands.
+- Included the backup tool in the container image; the existing SQLite ignore rules exclude backup files.
+- Added JavaScript syntax validation to CI and included operational scripts in Python compilation checks.
+- CI validation for this milestone is pending; no result is claimed until the final-head workflow completes.
