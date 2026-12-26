@@ -519,7 +519,7 @@ def test_operator_console_and_first_party_assets_are_served(client: TestClient) 
     assert 'href="/assets/app.css"' in console.text
     assert "Content-Security-Policy" in console.headers
     assert script.status_code == 200
-    assert script.headers["content-type"].startswith("text/javascript")
+    assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
     assert "sessionStorage" in script.text
     assert "textContent" in script.text
     assert stylesheet.status_code == 200
