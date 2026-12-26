@@ -46,4 +46,4 @@ A backup branch named `backup-before-agent` was created at that original commit.
 - Export pages are bounded to 10,000 rows and support limit/offset pagination.
 - Text cells beginning with common spreadsheet formula prefixes are escaped before serialization.
 - Added regression tests for API-key enforcement, filtering, pagination, download headers, and formula escaping.
-- Hosted CI validation for this branch is pending review/PR execution; no local test execution is claimed for this change.
+- Hosted GitHub Actions run `51908739568` on 2026-12-26: 20 tests passed, Ruff passed, and Python compilation passed on Python 3.11, 3.12, and 3.13. Each matrix job reported one upstream Starlette/HTTPX test-client deprecation warning. The Docker validation job was queued at the last status check.
