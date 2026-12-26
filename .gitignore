@@ -31,6 +31,7 @@ build/
 # Local runtime data
 /data/
 data/
+backups/
 *.db
 *.sqlite
 *.sqlite3

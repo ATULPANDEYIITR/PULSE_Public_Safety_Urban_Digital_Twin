@@ -8,6 +8,10 @@ __pycache__
 .coverage
 htmlcov
 data
+backups
+*.db
+*.sqlite
+*.sqlite3
 .env
 .env.*
 !.env.example
