@@ -404,7 +404,10 @@
 
   function disconnect() {
     state.apiKey = "";
+    elements.apiKey.value = "";
     sessionStorage.removeItem("pulse.apiKey");
+    const historyDialog = byId("history-dialog");
+    if (historyDialog.open) historyDialog.close();
     setConnected(false);
     state.rows = [];
     state.offset = 0;

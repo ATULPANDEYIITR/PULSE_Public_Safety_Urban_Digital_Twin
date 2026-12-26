@@ -525,6 +525,7 @@ def test_operator_console_and_first_party_assets_are_served(client: TestClient) 
     assert script.status_code == 200
     assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
     assert "sessionStorage" in script.text
+    assert 'elements.apiKey.value = ""' in script.text
     assert "textContent" in script.text
     assert "showModal" in script.text
     assert "/events?limit=100&offset=0" in script.text
