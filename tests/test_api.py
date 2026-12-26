@@ -526,6 +526,10 @@ def test_operator_console_and_first_party_assets_are_served(client: TestClient) 
     assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
     assert "sessionStorage" in script.text
     assert 'elements.apiKey.value = ""' in script.text
+    connect_start = script.text.index("async function connect()")
+    connect_success = script.text.index("await loadDashboard(true)", connect_start)
+    key_persisted = script.text.index('sessionStorage.setItem("pulse.apiKey"', connect_start)
+    assert key_persisted > connect_success
     assert "textContent" in script.text
     assert "showModal" in script.text
     assert "/events?limit=100&offset=0" in script.text

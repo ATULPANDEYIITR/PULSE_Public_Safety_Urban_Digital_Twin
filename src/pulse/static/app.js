@@ -390,13 +390,15 @@
 
   async function connect() {
     state.apiKey = elements.apiKey.value.trim();
-    if (state.apiKey) sessionStorage.setItem("pulse.apiKey", state.apiKey);
-    else sessionStorage.removeItem("pulse.apiKey");
     setConnected(true);
     try {
       await loadDashboard(true);
+      if (state.apiKey) sessionStorage.setItem("pulse.apiKey", state.apiKey);
+      else sessionStorage.removeItem("pulse.apiKey");
       showNotice("Connected. Incident records are ready.", "success");
     } catch (error) {
+      state.apiKey = "";
+      sessionStorage.removeItem("pulse.apiKey");
       setConnected(false);
       showNotice(error.message, "error");
     }
