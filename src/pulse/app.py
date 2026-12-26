@@ -206,6 +206,7 @@ def create_app(
             "service": "PULSE Public Safety Urban Digital Twin",
             "version": __version__,
             "docs": "/docs",
+            "console": "/console",
             "health": "/health/ready",
         }
 

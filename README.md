@@ -79,7 +79,7 @@ curl.exe -X POST "http://127.0.0.1:8000/api/v1/incidents" `
 
 Open `/console` in the browser and connect with the configured `PULSE_API_KEY`. The console stores the key in the current tab's `sessionStorage`, sends it only in the `X-API-Key` header, and clears it when disconnected. In a development instance where no key is configured, an empty key is accepted by the API.
 
-The console supports incident creation, status transitions, search, filters, paginated listing, CSV download and a coordinate plot of GeoJSON points. The plot is a coordinate view, not a street basemap, zone boundary layer or navigation aid.
+The console supports incident creation, status transitions, per-incident event history, search, filters, paginated listing, CSV download, zone summaries and a coordinate plot of GeoJSON points. The plot is a coordinate view, not a street basemap, zone boundary layer or navigation aid.
 
 List incidents and filter by zone, status or text query (the total-count headers support reliable pagination):
 
@@ -198,7 +198,7 @@ SQLite repository
 - `src/pulse/repository.py`: SQLite schema, persistence, transactional event history, lifecycle constraints, summaries, and GeoJSON.
 - `tests/`: API, validation, authorization, workflow, persistence, and output tests.
 
-The zone view is derived from `zone_id` values present on incidents. Zone boundaries, base maps, sensor adapters, and a browser dashboard are not included in this repository's current scope.
+The browser operator console is included. Zone summaries are derived from `zone_id` values present on incidents. Actual zone polygons, basemap tiles, live sensor adapters and responder navigation are not included in the current scope.
 
 ## Docker deployment
 

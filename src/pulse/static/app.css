@@ -126,6 +126,16 @@ tbody tr:hover { background: rgba(41, 68, 91, .2); }
 .map-axis { stroke: #344b60; stroke-width: 1; stroke-dasharray: 4 5; }
 .map-caption { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .workspace-footer { display: flex; justify-content: space-between; gap: 15px; margin-top: 17px; color: #72879a; font-size: 9px; }
+.history-dialog { width: min(620px, calc(100% - 28px)); max-height: min(78vh, 720px); padding: 0; border: 1px solid #3a5369; border-radius: 14px; background: #101c2b; color: var(--text); box-shadow: 0 28px 90px rgba(0, 0, 0, .58); }
+.history-dialog::backdrop { background: rgba(2, 8, 15, .76); backdrop-filter: blur(4px); }
+.history-dialog-content { padding: 21px; }
+.history-list { display: grid; gap: 0; max-height: 54vh; overflow-y: auto; margin: 0; padding: 0 0 0 17px; }
+.history-list li { position: relative; padding: 0 0 18px 15px; border-left: 1px solid #35586c; color: #dce7f1; font-size: 11px; }
+.history-list li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.history-list li::marker { color: var(--accent); }
+.history-event-title { display: block; margin-bottom: 4px; color: #e9f4fb; font-weight: 700; }
+.history-event-detail { display: block; color: var(--muted); line-height: 1.5; }
+.history-event-time { display: block; margin-top: 5px; color: #758da2; font-size: 9px; }
 @media (max-width: 1100px) {
   .content-grid { grid-template-columns: 1fr; }
   .side-column { grid-template-columns: 1fr 1fr; align-items: start; }

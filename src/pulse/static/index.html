@@ -127,6 +127,15 @@
       </section>
 
       <footer class="workspace-footer"><span>PULSE / Decision-support reference application</span><span>No dispatch, infrastructure control, individual tracking or automated enforcement.</span></footer>
+      <dialog id="history-dialog" class="history-dialog" aria-labelledby="history-title">
+        <div class="history-dialog-content">
+          <div class="panel-heading">
+            <div><p class="eyebrow">INCIDENT EVENT RECORD</p><h2 id="history-title">Incident history</h2><span id="history-subtitle" class="subtle-text"></span></div>
+            <button id="close-history" class="button button-quiet" type="button">Close</button>
+          </div>
+          <ol id="history-list" class="history-list"><li>Loading event history...</li></ol>
+        </div>
+      </dialog>
     </section>
   </main>
 </body>

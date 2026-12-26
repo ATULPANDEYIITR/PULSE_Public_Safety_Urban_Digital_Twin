@@ -37,7 +37,7 @@ A backup branch named `backup-before-agent` was created at that original commit.
 
 - SQLite is the default persistence layer to keep the starter deployable without paid services.
 - The service is a reference/decision-support API, not an emergency dispatch or automated enforcement system.
-- Zone aggregation derives from incident zone identifiers; zone polygons, sensor adapters, and a dashboard are outside the current repository scope.
+- The browser operator console is included; zone summaries derive from incident zone identifiers. Actual zone polygons, basemap tiles and live sensor adapters remain outside the current scope.
 
 
 ## 1.2.0 implementation (2026-12-26)
@@ -52,7 +52,7 @@ A backup branch named `backup-before-agent` was created at that original commit.
 ## 1.3.0 operator console and API usability (2026-12-26)
 
 - Added a same-origin responsive operator console at `/console`, served from first-party static assets bundled under `src/pulse/static/`.
-- Added incident create, filter, search, paginated list, lifecycle actions, CSV download, zone summary and GeoJSON coordinate plotting.
+- Added incident create, filter, search, paginated list, lifecycle actions, per-incident event history, CSV download, zone summary and GeoJSON coordinate plotting.
 - API keys are held in tab-scoped `sessionStorage` and transmitted only in the `X-API-Key` header; disconnect clears the stored key.
 - Added Content Security Policy, DOM text rendering for incident-supplied strings, server-side parameterized text search, and pagination metadata headers.
 - Added regression tests for the console route/assets, CSP, search, CSV search parity and pagination metadata.

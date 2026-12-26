@@ -29,7 +29,10 @@ def create_incident(client: TestClient, headers: dict[str, str], payload=None):
 
 
 def test_health_endpoints_and_security_headers(client: TestClient) -> None:
+    root = client.get("/")
     live = client.get("/health/live")
+    assert root.status_code == 200
+    assert root.json()["console"] == "/console"
     ready = client.get("/health/ready")
     assert live.status_code == 200
     assert live.json()["status"] == "ok"
@@ -517,11 +520,14 @@ def test_operator_console_and_first_party_assets_are_served(client: TestClient) 
     assert console.headers["content-type"].startswith("text/html")
     assert 'src="/assets/app.js"' in console.text
     assert 'href="/assets/app.css"' in console.text
+    assert '<dialog id="history-dialog"' in console.text
     assert "Content-Security-Policy" in console.headers
     assert script.status_code == 200
     assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
     assert "sessionStorage" in script.text
     assert "textContent" in script.text
+    assert "showModal" in script.text
+    assert "/events?limit=100&offset=0" in script.text
     assert stylesheet.status_code == 200
     assert stylesheet.headers["content-type"].startswith("text/css")
 

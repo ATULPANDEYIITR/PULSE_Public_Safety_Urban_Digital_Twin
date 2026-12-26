@@ -234,6 +234,54 @@
     cell.append(button);
   }
 
+  async function showHistory(incident) {
+    const dialog = byId("history-dialog");
+    const list = byId("history-list");
+    byId("history-title").textContent = incident.title;
+    byId("history-subtitle").textContent = "Incident ID: " + incident.id;
+    list.replaceChildren();
+    const loading = document.createElement("li");
+    loading.textContent = "Loading event history...";
+    list.append(loading);
+    dialog.showModal();
+
+    try {
+      const events = await requestJson(
+        API_BASE + "/incidents/" + encodeURIComponent(incident.id) + "/events?limit=100&offset=0"
+      );
+      list.replaceChildren();
+      if (!events.length) {
+        const empty = document.createElement("li");
+        empty.textContent = "No event records are available.";
+        list.append(empty);
+        return;
+      }
+      events.forEach((event) => {
+        const item = document.createElement("li");
+        const title = document.createElement("strong");
+        const detail = document.createElement("span");
+        const time = document.createElement("time");
+        title.className = "history-event-title";
+        detail.className = "history-event-detail";
+        time.className = "history-event-time";
+        title.textContent = event.event_type === "created" ? "Incident created" : "Status changed";
+        detail.textContent = event.event_type === "created"
+          ? "Initial status: " + statusLabel(event.to_status)
+          : "From " + statusLabel(event.from_status) + " to " + statusLabel(event.to_status);
+        time.dateTime = event.occurred_at;
+        time.textContent = new Date(event.occurred_at).toLocaleString();
+        item.append(title, detail, time);
+        list.append(item);
+      });
+    } catch (error) {
+      list.replaceChildren();
+      const failure = document.createElement("li");
+      failure.textContent = error.message;
+      list.append(failure);
+      showNotice(error.message, "error");
+    }
+  }
+
   function renderRows() {
     elements.rows.replaceChildren();
     elements.empty.hidden = state.rows.length > 0;
@@ -270,6 +318,12 @@
         appendCell(row, reported);
         const actionCell = document.createElement("td");
         actionCell.className = "action-cell";
+        const historyButton = document.createElement("button");
+        historyButton.type = "button";
+        historyButton.className = "action-button";
+        historyButton.textContent = "History";
+        historyButton.addEventListener("click", () => showHistory(incident));
+        actionCell.append(historyButton);
         if (incident.status === "open") {
           addAction(actionCell, incident, "acknowledged", "Acknowledge");
           addAction(actionCell, incident, "false_alarm", "False alarm", true);
@@ -281,7 +335,9 @@
           addAction(actionCell, incident, "resolved", "Resolve");
           addAction(actionCell, incident, "false_alarm", "False alarm", true);
         } else {
-          actionCell.textContent = "Terminal status";
+          const terminal = document.createElement("span");
+          terminal.textContent = "Terminal status";
+          actionCell.append(terminal);
         }
         row.append(actionCell);
         elements.rows.append(row);
@@ -442,6 +498,7 @@
   elements.loadMore.addEventListener("click", () => loadDashboard(false).catch((error) => showNotice(error.message, "error")));
   elements.incidentForm.addEventListener("submit", createIncident);
   elements.exportButton.addEventListener("click", downloadCsv);
+  byId("close-history").addEventListener("click", () => byId("history-dialog").close());
 
   const savedKey = sessionStorage.getItem("pulse.apiKey");
   if (savedKey) {
