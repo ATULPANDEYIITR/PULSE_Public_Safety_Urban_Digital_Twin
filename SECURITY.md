@@ -13,7 +13,7 @@ The current `main` branch is the supported line. Report vulnerabilities through 
 - SQLite statements use bound parameters; lifecycle updates and their event-history inserts execute atomically.
 - Event history records creation and status transitions. SQLite triggers reject ordinary update/delete statements, but a database-file owner can remove triggers or modify the file; this is not tamper-proof storage.
 - Event history does not record an authenticated human or service identity, and must not be treated as a user-attributed audit log.
-- The same-origin browser console uses a restrictive Content Security Policy, loads only first-party static assets, writes incident-provided strings with DOM `textContent`, and stores the API key only in tab-scoped `sessionStorage`.
+- The same-origin browser console and its assets use a restrictive Content Security Policy, load only first-party static assets, render incident-provided strings with DOM `textContent`, and store the API key only in tab-scoped `sessionStorage`. The framework-generated Swagger and ReDoc pages are not given the console's self-only CSP because they load documentation assets from a CDN; disable or separately protect API documentation in deployments where it is not required.
 - Incident list responses expose `X-Total-Count` and `X-Has-More` pagination metadata; search uses bound SQL parameters.
 - The SQLite backup utility uses the online backup API, verifies the destination with `PRAGMA integrity_check`, writes atomically, and applies mode `0600` on POSIX. It does not encrypt or upload backups; administrators must protect and export backup files.
 - Docker build context excludes local database and backup files.

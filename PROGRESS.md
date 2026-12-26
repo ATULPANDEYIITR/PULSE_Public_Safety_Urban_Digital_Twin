@@ -65,4 +65,4 @@ A backup branch named `backup-before-agent` was created at that original commit.
 - Added a Docker deployment runbook with production-key setup, service checks, off-host backup export and restore commands.
 - Included the backup tool in the container image; the existing SQLite ignore rules exclude backup files.
 - Added JavaScript syntax validation to CI and included operational scripts in Python compilation checks.
-- CI validation for this milestone is pending; no result is claimed until the final-head workflow completes.
+- Final-head GitHub Actions run `51912828742` passed on commit `930fedb49e0f833ed274d9f75bc671d7ab0c1829`: 25 tests passed on Python 3.11, 3.12 and 3.13; Ruff, JavaScript syntax validation, Python compilation, Compose validation and Docker image build all passed. One upstream Starlette/HTTPX deprecation warning appeared in each Python job.

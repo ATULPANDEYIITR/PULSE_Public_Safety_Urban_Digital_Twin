@@ -164,11 +164,15 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; base-uri 'self'; object-src 'none'; "
-            "frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; "
-            "style-src 'self'; script-src 'self'; connect-src 'self'"
-        )
+        # The first-party operator console and its assets use a strict CSP.
+        # FastAPI's generated Swagger/ReDoc pages load framework documentation
+        # assets from a CDN and are intentionally not given this self-only policy.
+        if request.url.path == "/console" or request.url.path.startswith("/assets/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; base-uri 'self'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; "
+                "style-src 'self'; script-src 'self'; connect-src 'self'"
+            )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request_id
         logger.info(

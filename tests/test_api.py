@@ -41,7 +41,6 @@ def test_health_endpoints_and_security_headers(client: TestClient) -> None:
     assert ready.headers["x-content-type-options"] == "nosniff"
     assert ready.headers["x-frame-options"] == "DENY"
     assert ready.headers["cache-control"] == "no-store"
-    assert "default-src 'self'" in ready.headers["content-security-policy"]
     request_id = ready.headers["x-request-id"]
     assert str(UUID(request_id)) == request_id
 
@@ -521,7 +520,8 @@ def test_operator_console_and_first_party_assets_are_served(client: TestClient) 
     assert 'src="/assets/app.js"' in console.text
     assert 'href="/assets/app.css"' in console.text
     assert '<dialog id="history-dialog"' in console.text
-    assert "Content-Security-Policy" in console.headers
+    assert "default-src 'self'" in console.headers["content-security-policy"]
+    assert "Content-Security-Policy" in script.headers
     assert script.status_code == 200
     assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
     assert "sessionStorage" in script.text
@@ -596,3 +596,16 @@ def test_incident_search_and_pagination_metadata(
     assert exported.status_code == 200
     assert "Water supply disruption" in exported.text
     assert "Road obstruction at junction" not in exported.text
+
+
+
+def test_fastapi_api_documentation_remains_usable_with_console_csp(client: TestClient) -> None:
+    swagger = client.get("/docs")
+    redoc = client.get("/redoc")
+
+    assert swagger.status_code == 200
+    assert "swagger-ui" in swagger.text
+    assert "content-security-policy" not in swagger.headers
+    assert redoc.status_code == 200
+    assert "redoc" in redoc.text.lower()
+    assert "content-security-policy" not in redoc.headers
