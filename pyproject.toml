@@ -1,6 +1,6 @@
 [project]
 name = "pulse-public-safety-urban-digital-twin"
-version = "1.1.2"
+version = "1.4.0"
 description = "API-first public-safety incident and urban digital-twin reference service"
 requires-python = ">=3.11"
 

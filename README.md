@@ -6,9 +6,10 @@ PULSE is an API-first reference service for recording public-safety incidents an
 
 ## Features
 
+- Responsive, same-origin operator console at `/console` with incident intake, filtering, lifecycle actions, CSV export, zone summaries, and a coordinate plot.
 - Validated incident intake with category, severity, zone, optional coordinates, and timestamps.
 - Controlled incident lifecycle: `open → acknowledged → dispatched → resolved`, with a `false_alarm` terminal state.
-- Filtered and paginated incident queries.
+- Filtered and paginated incident queries, with bounded CSV export for GIS and reporting workflows.
 - Overview counts by status, severity, and zone.
 - GeoJSON `FeatureCollection` snapshot for incidents with coordinates.
 - SQLite persistence with parameterized SQL, WAL mode, and indexes for common queries.
@@ -51,7 +52,7 @@ $env:PYTHONPATH = ".\\src"
 uvicorn pulse.app:app --reload
 ```
 
-The API is available at `http://127.0.0.1:8000`. Interactive API documentation is at `/docs`, and the OpenAPI document is at `/openapi.json`.
+The API is available at `http://127.0.0.1:8000`. The operator console is at `http://127.0.0.1:8000/console`; interactive API documentation is at `/docs`, and the OpenAPI document is at `/openapi.json`.
 
 You can also run `python main.py` to start Uvicorn on `127.0.0.1:8000` without hot reload.
 
@@ -76,12 +77,25 @@ curl.exe -X POST "http://127.0.0.1:8000/api/v1/incidents" `
   -d '{"title":"Road obstruction at junction","category":"traffic","severity":3,"description":"A fallen branch is blocking one lane.","zone_id":"CENTRAL-01","latitude":26.8467,"longitude":80.9462}'
 ```
 
-List incidents and filter by zone or status:
+Open `/console` in the browser and connect with the configured `PULSE_API_KEY`. The console stores the key in the current tab's `sessionStorage`, sends it only in the `X-API-Key` header, and clears it when disconnected. In a development instance where no key is configured, an empty key is accepted by the API.
+
+The console supports incident creation, status transitions, per-incident event history, search, filters, paginated listing, CSV download, zone summaries and a coordinate plot of GeoJSON points. The plot is a coordinate view, not a street basemap, zone boundary layer or navigation aid.
+
+List incidents and filter by zone, status or text query (the total-count headers support reliable pagination):
 
 ```powershell
-curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&limit=25&offset=0" `
+curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&q=obstruction&limit=25&offset=0" `
   -H "X-API-Key: local-development-key"
 ```
+
+Export a filtered page for spreadsheet or GIS workflows (maximum 10,000 records per request):
+
+```powershell
+curl.exe -o incidents.csv "http://127.0.0.1:8000/api/v1/incidents/export.csv?zone_id=CENTRAL-01&status=open&limit=1000&offset=0" `
+  -H "X-API-Key: local-development-key"
+```
+
+CSV text cells beginning with common spreadsheet formula prefixes are escaped before export. Exported incident data may still contain sensitive operational details; store and share it under your organization's data-handling rules.
 
 Advance an incident through its workflow (replace the example ID with the returned incident ID):
 
@@ -108,7 +122,9 @@ curl.exe "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/events?limit=50&off
 | `GET` | `/` | Service metadata | Public |
 | `GET` | `/health/live` | Process liveness | Public |
 | `GET` | `/health/ready` | Database readiness, required indexes, and event-history triggers | Public |
-| `GET` | `/api/v1/incidents` | List, filter, and paginate incidents | API key for configured/production deployments |
+| `GET` | `/api/v1/incidents` | List, search, filter, and paginate incidents; includes `X-Total-Count` and `X-Has-More` headers | API key for configured/production deployments |
+| `GET` | `/console` | Same-origin browser operator console | Static application shell; API key required for protected data operations |
+| `GET` | `/api/v1/incidents/export.csv` | Export a filtered page of up to 10,000 incidents as CSV | API key for configured/production deployments |
 | `POST` | `/api/v1/incidents` | Create an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}` | Retrieve an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}/events` | Retrieve chronological event history | API key for configured/production deployments |
@@ -175,13 +191,14 @@ SQLite repository
         +---- GeoJSON feature generation
 ```
 
-- `src/pulse/app.py`: app factory, middleware, request IDs and privacy-conscious request logging, health and API routes.
+- `src/pulse/app.py`: app factory, same-origin static console, middleware, CSP/security headers, request IDs and API routes.
+- `src/pulse/static/`: responsive browser console (HTML, CSS and JavaScript), with no third-party runtime assets.
 - `src/pulse/config.py`: environment-backed settings.
 - `src/pulse/schemas.py`: request and response validation.
 - `src/pulse/repository.py`: SQLite schema, persistence, transactional event history, lifecycle constraints, summaries, and GeoJSON.
 - `tests/`: API, validation, authorization, workflow, persistence, and output tests.
 
-The zone view is derived from `zone_id` values present on incidents. Zone boundaries, base maps, sensor adapters, and a browser dashboard are not included in this repository's current scope.
+The browser operator console is included. Zone summaries are derived from `zone_id` values present on incidents. Actual zone polygons, basemap tiles, live sensor adapters and responder navigation are not included in the current scope.
 
 ## Docker deployment
 
@@ -200,6 +217,8 @@ docker compose logs -f pulse-api
 The service listens on the configured host port, bound to loopback. Put it behind an organization-managed TLS reverse proxy or gateway with network restrictions before exposing it to other systems. The Compose file does not provision a cloud account, DNS, TLS certificates, or external monitoring.
 
 Stop the service with `docker compose down`. The named `pulse-data` volume is retained. Do not use `docker compose down -v` unless you intentionally want to delete the local database volume.
+
+For consistent SQLite backups and verified restores, follow [the deployment runbook](docs/DEPLOYMENT_RUNBOOK.md). The standard-library utility is included in the container at `/app/scripts/backup_sqlite.py`; copy backups off-host and encrypt them according to your retention policy.
 
 ## Testing and quality checks
 
@@ -222,7 +241,8 @@ Every response includes an `X-Request-ID` value. Include that value when reporti
 - **HTTP 422:** check the category, severity range, zone identifier, extra fields, and paired coordinate requirement.
 - **HTTP 409:** the requested status change is not allowed by the incident lifecycle.
 - **Database is not ready:** verify the database path is writable by the `pulse` user and that the persistent volume is mounted. Readiness also checks that the required indexes and event-history protection triggers exist; restart the service to recreate missing schema objects.
-- **Browser CORS error:** add the exact frontend origin (scheme, hostname, and optional port only) to `PULSE_CORS_ORIGINS`, then restart. Paths, query strings, wildcard hosts, and non-HTTP schemes are rejected.
+- **Browser CORS error:** the bundled console is same-origin and does not need CORS. For a separate browser client, add its exact origin (scheme, hostname, and optional port only) to `PULSE_CORS_ORIGINS`, then restart. Paths, query strings, wildcard hosts, and non-HTTP schemes are rejected.
+- **Console returns 404 or assets fail:** confirm the deployed image includes the current `src/pulse/static/` directory and that the service was rebuilt from the intended branch.
 - **Port already in use:** change `PULSE_PORT` in `.env`.
 
 Back up the SQLite database using a consistent SQLite backup procedure while the application is running. For a production installation, add tested off-host backups, retention rules, monitoring, key rotation, an enterprise identity provider, and a database migration process before operational reliance.

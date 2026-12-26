@@ -37,4 +37,32 @@ A backup branch named `backup-before-agent` was created at that original commit.
 
 - SQLite is the default persistence layer to keep the starter deployable without paid services.
 - The service is a reference/decision-support API, not an emergency dispatch or automated enforcement system.
-- Zone aggregation derives from incident zone identifiers; zone polygons, sensor adapters, and a dashboard are outside the current repository scope.
+- The browser operator console is included; zone summaries derive from incident zone identifiers. Actual zone polygons, basemap tiles and live sensor adapters remain outside the current scope.
+
+
+## 1.2.0 implementation (2026-12-26)
+
+- Added an authenticated CSV export endpoint for incident records with the existing status, severity, and zone filters.
+- Export pages are bounded to 10,000 rows and support limit/offset pagination.
+- Text cells beginning with common spreadsheet formula prefixes are escaped before serialization.
+- Added regression tests for API-key enforcement, filtering, pagination, download headers, and formula escaping.
+- Hosted GitHub Actions run `51908739568` on 2026-12-26: 20 tests passed, Ruff passed, and Python compilation passed on Python 3.11, 3.12, and 3.13. Each matrix job reported one upstream Starlette/HTTPX test-client deprecation warning. The Docker validation job was queued at the last status check.
+
+
+## 1.3.0 operator console and API usability (2026-12-26)
+
+- Added a same-origin responsive operator console at `/console`, served from first-party static assets bundled under `src/pulse/static/`.
+- Added incident create, filter, search, paginated list, lifecycle actions, per-incident event history, CSV download, zone summary and GeoJSON coordinate plotting.
+- API keys are held in tab-scoped `sessionStorage` and transmitted only in the `X-API-Key` header; disconnect clears the stored key.
+- Added Content Security Policy, DOM text rendering for incident-supplied strings, server-side parameterized text search, and pagination metadata headers.
+- Added regression tests for the console route/assets, CSP, search, CSV search parity and pagination metadata.
+- CI validation for this milestone is pending; no result is claimed until GitHub Actions completes.
+
+
+## 1.4.0 deployment operations (2026-12-26)
+
+- Added a standard-library SQLite online-backup utility with integrity verification and atomic output/restore.
+- Added a Docker deployment runbook with production-key setup, service checks, off-host backup export and restore commands.
+- Included the backup tool in the container image; the existing SQLite ignore rules exclude backup files.
+- Added JavaScript syntax validation to CI and included operational scripts in Python compilation checks.
+- Final-head GitHub Actions run `51912828742` passed on commit `930fedb49e0f833ed274d9f75bc671d7ab0c1829`: 25 tests passed on Python 3.11, 3.12 and 3.13; Ruff, JavaScript syntax validation, Python compilation, Compose validation and Docker image build all passed. One upstream Starlette/HTTPX deprecation warning appeared in each Python job.

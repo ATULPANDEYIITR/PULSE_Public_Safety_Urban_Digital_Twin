@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 from uuid import UUID
 
@@ -27,7 +29,10 @@ def create_incident(client: TestClient, headers: dict[str, str], payload=None):
 
 
 def test_health_endpoints_and_security_headers(client: TestClient) -> None:
+    root = client.get("/")
     live = client.get("/health/live")
+    assert root.status_code == 200
+    assert root.json()["console"] == "/console"
     ready = client.get("/health/ready")
     assert live.status_code == 200
     assert live.json()["status"] == "ok"
@@ -439,3 +444,172 @@ def test_data_persists_after_application_restart(tmp_path) -> None:
     assert response.json()["id"] == created["id"]
     assert events.status_code == 200
     assert [event["to_status"] for event in events.json()] == ["open", "acknowledged"]
+
+
+
+def test_incident_csv_export_is_authenticated_filtered_and_formula_safe(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    create_incident(client, auth_headers)
+    formula_title = '=HYPERLINK("https://attacker.example","open")'
+    filtered_incident = {
+        **INCIDENT,
+        "title": formula_title,
+        "severity": 5,
+        "zone_id": "WEST-02",
+    }
+    create_incident(client, auth_headers, filtered_incident)
+
+    unauthorized = client.get("/api/v1/incidents/export.csv")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"zone_id": "WEST-02", "severity": 5, "limit": 1000, "offset": 0},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert 'attachment; filename="pulse-incidents.csv"' in response.headers[
+        "content-disposition"
+    ]
+
+    records = list(csv.reader(io.StringIO(response.text)))
+    assert records[0] == [
+        "id",
+        "title",
+        "category",
+        "severity",
+        "status",
+        "description",
+        "zone_id",
+        "latitude",
+        "longitude",
+        "reported_at",
+        "updated_at",
+    ]
+    assert len(records) == 2
+    assert records[1][1] == "'" + formula_title
+    assert records[1][3] == "5"
+    assert records[1][6] == "WEST-02"
+
+    empty_page = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"zone_id": "WEST-02", "limit": 1, "offset": 1},
+        headers=auth_headers,
+    )
+    assert empty_page.status_code == 200
+    assert len(list(csv.reader(io.StringIO(empty_page.text)))) == 1
+
+    oversized_page = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"limit": 10001},
+        headers=auth_headers,
+    )
+    assert oversized_page.status_code == 422
+
+
+
+def test_operator_console_and_first_party_assets_are_served(client: TestClient) -> None:
+    console = client.get("/console")
+    script = client.get("/assets/app.js")
+    stylesheet = client.get("/assets/app.css")
+
+    assert console.status_code == 200
+    assert console.headers["content-type"].startswith("text/html")
+    assert 'src="/assets/app.js"' in console.text
+    assert 'href="/assets/app.css"' in console.text
+    assert '<dialog id="history-dialog"' in console.text
+    assert "default-src 'self'" in console.headers["content-security-policy"]
+    assert "Content-Security-Policy" in script.headers
+    assert script.status_code == 200
+    assert script.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
+    assert "sessionStorage" in script.text
+    assert 'elements.apiKey.value = ""' in script.text
+    connect_start = script.text.index("async function connect()")
+    connect_success = script.text.index("await loadDashboard(true)", connect_start)
+    key_persisted = script.text.index('sessionStorage.setItem("pulse.apiKey"', connect_start)
+    assert key_persisted > connect_success
+    assert "textContent" in script.text
+    assert "showModal" in script.text
+    assert "/events?limit=100&offset=0" in script.text
+    assert stylesheet.status_code == 200
+    assert stylesheet.headers["content-type"].startswith("text/css")
+
+
+def test_incident_search_and_pagination_metadata(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    create_incident(client, auth_headers)
+    create_incident(
+        client,
+        auth_headers,
+        {
+            **INCIDENT,
+            "title": "Water supply disruption",
+            "description": "Water interruption in the western sector.",
+            "zone_id": "WEST-02",
+        },
+    )
+    create_incident(
+        client,
+        auth_headers,
+        {
+            **INCIDENT,
+            "title": "Power interruption",
+            "category": "infrastructure",
+            "zone_id": "NORTH-03",
+        },
+    )
+
+    first_page = client.get(
+        "/api/v1/incidents",
+        params={"limit": 2, "offset": 0},
+        headers=auth_headers,
+    )
+    assert first_page.status_code == 200
+    assert len(first_page.json()) == 2
+    assert first_page.headers["x-total-count"] == "3"
+    assert first_page.headers["x-has-more"] == "true"
+
+    second_page = client.get(
+        "/api/v1/incidents",
+        params={"limit": 2, "offset": 2},
+        headers=auth_headers,
+    )
+    assert len(second_page.json()) == 1
+    assert second_page.headers["x-total-count"] == "3"
+    assert second_page.headers["x-has-more"] == "false"
+
+    searched = client.get(
+        "/api/v1/incidents",
+        params={"q": "WATER", "limit": 25, "offset": 0},
+        headers=auth_headers,
+    )
+    assert searched.status_code == 200
+    assert len(searched.json()) == 1
+    assert searched.json()[0]["zone_id"] == "WEST-02"
+    assert searched.headers["x-total-count"] == "1"
+    assert searched.headers["x-has-more"] == "false"
+
+    exported = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"q": "water", "limit": 100},
+        headers=auth_headers,
+    )
+    assert exported.status_code == 200
+    assert "Water supply disruption" in exported.text
+    assert "Road obstruction at junction" not in exported.text
+
+
+
+def test_fastapi_api_documentation_remains_usable_with_console_csp(client: TestClient) -> None:
+    swagger = client.get("/docs")
+    redoc = client.get("/redoc")
+
+    assert swagger.status_code == 200
+    assert "swagger-ui" in swagger.text
+    assert "content-security-policy" not in swagger.headers
+    assert redoc.status_code == 200
+    assert "redoc" in redoc.text.lower()
+    assert "content-security-policy" not in redoc.headers

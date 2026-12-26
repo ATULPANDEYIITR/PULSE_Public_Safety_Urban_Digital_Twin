@@ -2,6 +2,35 @@
 
 All notable project changes are documented here.
 
+## 1.4.0 - 2026-12-26
+
+### Added
+
+- Consistent SQLite online-backup and integrity-verified restore utility using the Python standard library.
+- Docker deployment runbook for key setup, health verification, backup export and restore.
+- CI JavaScript syntax validation and compilation coverage for operational scripts.
+- Container image now includes the database backup/restore utility.
+
+
+## 1.3.0 - 2026-12-26
+
+### Added
+
+- Same-origin responsive operator console for incident intake, search, filtering, pagination, lifecycle actions, per-incident event history, CSV export, zone summaries and coordinate plotting.
+- Server-side incident text search and total/has-more pagination headers.
+- Restrictive Content Security Policy for the first-party console and exposed pagination headers for configured CORS clients.
+- Browser console regression tests for asset delivery, CSP, search and pagination metadata.
+
+
+## 1.2.0 - 2026-12-26
+
+### Added
+
+- Authenticated, filterable, paginated CSV export of incident records, capped at 10,000 rows per request.
+- Spreadsheet formula-prefix escaping for exported text fields.
+- API regression coverage for export authorization, filtering, pagination, response headers, and formula escaping.
+
+
 ## 1.1.2 - 2026-12-23
 
 ### Improved

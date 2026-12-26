@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && chown -R pulse:pulse /app /data
 
 COPY --chown=pulse:pulse src ./src
+COPY --chown=pulse:pulse scripts ./scripts
 
 USER 10001:10001
 EXPOSE 8000

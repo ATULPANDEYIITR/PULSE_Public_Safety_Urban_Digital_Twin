@@ -47,8 +47,11 @@ jobs:
       - name: Test
         run: pytest -q
 
+      - name: Check browser JavaScript syntax
+        run: node --check src/pulse/static/app.js
+
       - name: Compile
-        run: python -m compileall -q src tests main.py
+        run: python -m compileall -q src tests scripts main.py
 
   container:
     name: Build container image

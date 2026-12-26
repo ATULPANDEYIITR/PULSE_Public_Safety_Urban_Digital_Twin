@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import csv
 import hmac
+import io
 import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Iterator
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from pulse import __version__
 from pulse.config import Settings
@@ -27,6 +31,57 @@ from pulse.schemas import (
 )
 
 logger = logging.getLogger("pulse.http")
+
+_CSV_COLUMNS = (
+    "id",
+    "title",
+    "category",
+    "severity",
+    "status",
+    "description",
+    "zone_id",
+    "latitude",
+    "longitude",
+    "reported_at",
+    "updated_at",
+)
+_CSV_TEXT_COLUMNS = frozenset(
+    {"id", "title", "category", "status", "description", "zone_id", "reported_at", "updated_at"}
+)
+
+
+def _spreadsheet_safe_text(value: object) -> str:
+    """Prefix spreadsheet formula-like text so exports open as data, not formulas."""
+    text_value = "" if value is None else str(value)
+    first_non_whitespace = text_value.lstrip()
+    if (
+        first_non_whitespace.startswith(("=", "+", "-", "@"))
+        or text_value.startswith(("\t", "\r"))
+    ):
+        return "'" + text_value
+    return text_value
+
+
+def _iter_incident_csv(rows: list[dict[str, object]]) -> Iterator[str]:
+    """Yield a bounded incident export one CSV record at a time."""
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(_CSV_COLUMNS)
+    yield buffer.getvalue()
+    buffer.seek(0)
+    buffer.truncate(0)
+
+    for row in rows:
+        values: list[object] = []
+        for column in _CSV_COLUMNS:
+            value = row.get(column)
+            if column in _CSV_TEXT_COLUMNS:
+                value = _spreadsheet_safe_text(value)
+            values.append(value)
+        writer.writerow(values)
+        yield buffer.getvalue()
+        buffer.seek(0)
+        buffer.truncate(0)
 
 
 def create_app(
@@ -76,6 +131,9 @@ def create_app(
     application.state.repository = repository
     application.state.settings = settings
 
+    static_directory = Path(__file__).resolve().parent / "static"
+    application.mount("/assets", StaticFiles(directory=static_directory), name="assets")
+
     if settings.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -83,6 +141,7 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH"],
             allow_headers=["Content-Type", "X-API-Key"],
+            expose_headers=["X-Request-ID", "X-Total-Count", "X-Has-More"],
         )
 
     @application.middleware("http")
@@ -105,6 +164,15 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        # The first-party operator console and its assets use a strict CSP.
+        # FastAPI's generated Swagger/ReDoc pages load framework documentation
+        # assets from a CDN and are intentionally not given this self-only policy.
+        if request.url.path == "/console" or request.url.path.startswith("/assets/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; base-uri 'self'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; "
+                "style-src 'self'; script-src 'self'; connect-src 'self'"
+            )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request_id
         logger.info(
@@ -142,8 +210,14 @@ def create_app(
             "service": "PULSE Public Safety Urban Digital Twin",
             "version": __version__,
             "docs": "/docs",
+            "console": "/console",
             "health": "/health/ready",
         }
+
+    @application.get("/console", include_in_schema=False, tags=["system"])
+    def operator_console() -> FileResponse:
+        """Serve the same-origin operator console."""
+        return FileResponse(static_directory / "index.html")
 
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     def liveness() -> dict[str, str]:
@@ -168,18 +242,56 @@ def create_app(
     )
     def list_incidents(
         request: Request,
+        response: Response,
         incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
         severity: Annotated[int | None, Query(ge=1, le=5)] = None,
         zone_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+        search: Annotated[str | None, Query(alias="q", min_length=1, max_length=120)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict[str, object]]:
-        return request.app.state.repository.list_incidents(
+        repository: SQLiteRepository = request.app.state.repository
+        normalized_search = search.strip() if search and search.strip() else None
+        filters = {
+            "status": incident_status,
+            "severity": severity,
+            "zone_id": zone_id,
+            "search": normalized_search,
+        }
+        rows = repository.list_incidents(**filters, limit=limit, offset=offset)
+        total = repository.count_incidents(**filters)
+        response.headers["X-Total-Count"] = str(total)
+        response.headers["X-Has-More"] = str(offset + len(rows) < total).lower()
+        return rows
+
+    @application.get(
+        "/api/v1/incidents/export.csv",
+        response_class=StreamingResponse,
+        tags=["incidents"],
+        dependencies=[Depends(require_api_access)],
+    )
+    def export_incidents_csv(
+        request: Request,
+        incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
+        severity: Annotated[int | None, Query(ge=1, le=5)] = None,
+        zone_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+        search: Annotated[str | None, Query(alias="q", min_length=1, max_length=120)] = None,
+        limit: Annotated[int, Query(ge=1, le=10000)] = 1000,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> StreamingResponse:
+        """Export a filtered, bounded page of incidents for GIS and reporting workflows."""
+        rows = request.app.state.repository.list_incidents(
             status=incident_status,
             severity=severity,
             zone_id=zone_id,
+            search=search.strip() if search and search.strip() else None,
             limit=limit,
             offset=offset,
+        )
+        return StreamingResponse(
+            _iter_incident_csv(rows),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="pulse-incidents.csv"'},
         )
 
     @application.post(

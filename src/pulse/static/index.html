@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111d">
+  <meta name="description" content="PULSE public-safety incident operations console">
+  <title>PULSE | Operations Console</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <a class="brand" href="/console" aria-label="PULSE operations home">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <span class="brand-copy"><strong>PULSE</strong><small>PUBLIC SAFETY DIGITAL TWIN</small></span>
+    </a>
+    <div class="topbar-actions">
+      <span id="connection-indicator" class="connection-indicator"><span class="indicator-dot"></span><span id="connection-label">Not connected</span></span>
+      <button id="refresh-button" class="button button-quiet" type="button" disabled>Refresh data</button>
+      <button id="disconnect-button" class="button button-quiet" type="button" hidden>Disconnect</button>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-shell">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">CITY OPERATIONS / SITUATIONAL AWARENESS</p>
+        <h1>Incident operations</h1>
+        <p class="heading-copy">A shared operational view of reported incidents, status and mapped locations.</p>
+      </div>
+      <div class="heading-meta"><span class="meta-label">SERVICE</span><strong>PULSE APPLICATION 1.4.0</strong><span class="meta-label">MODE</span><strong>Decision support only</strong></div>
+    </section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section id="access-panel" class="panel access-panel" aria-labelledby="access-title">
+      <div class="panel-icon" aria-hidden="true">01</div>
+      <div class="access-copy">
+        <p class="eyebrow">SECURE API ACCESS</p>
+        <h2 id="access-title">Connect to your PULSE instance</h2>
+        <p>Enter the deployment API key. The key is kept in this browser tab's session storage and sent only in the X-API-Key request header. In an unkeyed development environment, leave this field empty.</p>
+      </div>
+      <form id="access-form" class="access-form">
+        <label for="api-key">API key</label>
+        <div class="input-action">
+          <input id="api-key" name="api_key" type="password" autocomplete="off" spellcheck="false" placeholder="Enter deployment API key">
+          <button class="button button-primary" type="submit">Connect</button>
+        </div>
+        <small>Do not use a shared development key for real operational data.</small>
+      </form>
+    </section>
+
+    <section id="workspace" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">LIVE DATABASE SNAPSHOT</p><h2>Operational overview</h2></div>
+        <span id="last-updated" class="subtle-text">Waiting for data</span>
+      </div>
+
+      <div class="metric-grid" aria-label="Incident summary">
+        <article class="metric-card metric-total"><span class="metric-label">Total incidents</span><strong id="metric-total" class="metric-value">—</strong><span class="metric-note">Recorded in this instance</span></article>
+        <article class="metric-card metric-active"><span class="metric-label">Active incidents</span><strong id="metric-active" class="metric-value">—</strong><span class="metric-note">Open, acknowledged or dispatched</span></article>
+        <article class="metric-card metric-resolved"><span class="metric-label">Resolved incidents</span><strong id="metric-resolved" class="metric-value">—</strong><span class="metric-note">Closed as resolved</span></article>
+        <article class="metric-card metric-mapped"><span class="metric-label">Mapped incidents</span><strong id="metric-mapped" class="metric-value">—</strong><span class="metric-note">Records with coordinates</span></article>
+      </div>
+
+      <div class="content-grid">
+        <section class="panel incidents-panel" aria-labelledby="incidents-title">
+          <div class="panel-heading">
+            <div><p class="eyebrow">REGISTER / FILTER / UPDATE</p><h2 id="incidents-title">Incident register</h2></div>
+            <button id="export-button" class="button button-outline" type="button">Export CSV</button>
+          </div>
+          <form id="filter-form" class="filter-grid">
+            <div class="field field-search"><label for="filter-search">Search</label><input id="filter-search" name="q" type="search" maxlength="120" placeholder="Title, description or zone"></div>
+            <div class="field"><label for="filter-status">Status</label><select id="filter-status" name="status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="dispatched">Dispatched</option><option value="resolved">Resolved</option><option value="false_alarm">False alarm</option></select></div>
+            <div class="field"><label for="filter-severity">Severity</label><select id="filter-severity" name="severity"><option value="">All levels</option><option value="5">5 · Critical</option><option value="4">4 · High</option><option value="3">3 · Moderate</option><option value="2">2 · Low</option><option value="1">1 · Minor</option></select></div>
+            <div class="field"><label for="filter-zone">Zone ID</label><input id="filter-zone" name="zone_id" maxlength="64" placeholder="Any zone"></div>
+            <div class="filter-actions"><button class="button button-primary" type="submit">Apply filters</button><button id="clear-filters" class="button button-quiet" type="button">Clear</button></div>
+          </form>
+          <div class="table-meta"><span id="result-count">No records loaded</span><span class="subtle-text">Newest reports first</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Incident</th><th scope="col">Category</th><th scope="col">Severity</th><th scope="col">Zone</th><th scope="col">Status</th><th scope="col">Reported</th><th scope="col">Actions</th></tr></thead>
+              <tbody id="incident-rows"><tr><td colspan="7" class="table-placeholder">Connect to load incident records.</td></tr></tbody>
+            </table>
+          </div>
+          <div id="empty-state" class="empty-state" hidden><strong>No incidents match these filters.</strong><span>Change the search or filter criteria and try again.</span></div>
+          <div class="pagination-row"><span id="page-summary" class="subtle-text">—</span><button id="load-more" class="button button-outline" type="button" hidden>Load more</button></div>
+        </section>
+
+        <aside class="side-column">
+          <section class="panel create-panel" aria-labelledby="create-title">
+            <div class="panel-heading"><div><p class="eyebrow">INTAKE / NEW RECORD</p><h2 id="create-title">Report an incident</h2></div><span class="panel-icon" aria-hidden="true">+</span></div>
+            <form id="incident-form" class="form-stack">
+              <div class="field"><label for="incident-title">Incident title <span class="required">*</span></label><input id="incident-title" name="title" minlength="3" maxlength="120" required placeholder="Short, descriptive title"></div>
+              <div class="field-row">
+                <div class="field"><label for="incident-category">Category</label><select id="incident-category" name="category"><option value="traffic">Traffic</option><option value="fire">Fire</option><option value="medical">Medical</option><option value="infrastructure">Infrastructure</option><option value="environmental">Environmental</option><option value="public_hazard">Public hazard</option><option value="other">Other</option></select></div>
+                <div class="field"><label for="incident-severity">Severity</label><select id="incident-severity" name="severity"><option value="1">1 · Minor</option><option value="2">2 · Low</option><option value="3" selected>3 · Moderate</option><option value="4">4 · High</option><option value="5">5 · Critical</option></select></div>
+              </div>
+              <div class="field"><label for="incident-zone">Zone ID</label><input id="incident-zone" name="zone_id" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="e.g. CENTRAL-01"></div>
+              <div class="field"><label for="incident-description">Description</label><textarea id="incident-description" name="description" maxlength="1000" rows="3" placeholder="Factual operational description"></textarea></div>
+              <div class="field-row">
+                <div class="field"><label for="incident-latitude">Latitude</label><input id="incident-latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="Optional"></div>
+                <div class="field"><label for="incident-longitude">Longitude</label><input id="incident-longitude" name="longitude" type="number" min="-180" max="180" step="any" placeholder="Optional"></div>
+              </div>
+              <p class="field-help">Coordinates must be supplied together. Use approved operational sources only.</p>
+              <button id="submit-incident" class="button button-primary button-full" type="submit">Create incident record</button>
+            </form>
+          </section>
+
+          <section class="panel zones-panel" aria-labelledby="zones-title">
+            <div class="panel-heading"><div><p class="eyebrow">DISTRIBUTION</p><h2 id="zones-title">Zone activity</h2></div></div>
+            <ol id="zone-list" class="zone-list"><li class="table-placeholder">Zone summaries will appear here.</li></ol>
+          </section>
+        </aside>
+      </div>
+
+      <section class="panel map-panel" aria-labelledby="map-title">
+        <div class="panel-heading"><div><p class="eyebrow">COORDINATE VIEW</p><h2 id="map-title">Geospatial incident snapshot</h2></div><span id="map-count" class="subtle-text">0 mapped records</span></div>
+        <div class="map-frame">
+          <svg id="incident-map" viewBox="0 0 900 330" role="img" aria-label="Coordinate plot of reported incidents" preserveAspectRatio="xMidYMid meet">
+            <text x="450" y="165" text-anchor="middle" class="map-empty-label">Connect to load mapped incidents</text>
+          </svg>
+        </div>
+        <p class="map-caption">Coordinate plot from incident longitude and latitude. This is not a street map, a verified boundary layer, or a responder navigation tool.</p>
+      </section>
+
+      <footer class="workspace-footer"><span>PULSE / Decision-support reference application</span><span>No dispatch, infrastructure control, individual tracking or automated enforcement.</span></footer>
+      <dialog id="history-dialog" class="history-dialog" aria-labelledby="history-title">
+        <div class="history-dialog-content">
+          <div class="panel-heading">
+            <div><p class="eyebrow">INCIDENT EVENT RECORD</p><h2 id="history-title">Incident history</h2><span id="history-subtitle" class="subtle-text"></span></div>
+            <button id="close-history" class="button button-quiet" type="button">Close</button>
+          </div>
+          <ol id="history-list" class="history-list"><li>Loading event history...</li></ol>
+        </div>
+      </dialog>
+    </section>
+  </main>
+</body>
+</html>
