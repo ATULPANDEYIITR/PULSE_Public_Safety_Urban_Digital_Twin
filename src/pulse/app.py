@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Annotated, Iterator
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from pulse import __version__
 from pulse.config import Settings
@@ -130,6 +131,9 @@ def create_app(
     application.state.repository = repository
     application.state.settings = settings
 
+    static_directory = Path(__file__).resolve().parent / "static"
+    application.mount("/assets", StaticFiles(directory=static_directory), name="assets")
+
     if settings.cors_origins:
         application.add_middleware(
             CORSMiddleware,
@@ -137,6 +141,7 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PATCH"],
             allow_headers=["Content-Type", "X-API-Key"],
+            expose_headers=["X-Request-ID", "X-Total-Count", "X-Has-More"],
         )
 
     @application.middleware("http")
@@ -159,6 +164,11 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'self'; object-src 'none'; "
+            "frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; "
+            "style-src 'self'; script-src 'self'; connect-src 'self'"
+        )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request_id
         logger.info(
@@ -199,6 +209,11 @@ def create_app(
             "health": "/health/ready",
         }
 
+    @application.get("/console", include_in_schema=False, tags=["system"])
+    def operator_console() -> FileResponse:
+        """Serve the same-origin operator console."""
+        return FileResponse(static_directory / "index.html")
+
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     def liveness() -> dict[str, str]:
         return {"status": "ok", "service": "pulse"}
@@ -222,19 +237,27 @@ def create_app(
     )
     def list_incidents(
         request: Request,
+        response: Response,
         incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
         severity: Annotated[int | None, Query(ge=1, le=5)] = None,
         zone_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+        search: Annotated[str | None, Query(alias="q", min_length=1, max_length=120)] = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict[str, object]]:
-        return request.app.state.repository.list_incidents(
-            status=incident_status,
-            severity=severity,
-            zone_id=zone_id,
-            limit=limit,
-            offset=offset,
-        )
+        repository: SQLiteRepository = request.app.state.repository
+        normalized_search = search.strip() if search and search.strip() else None
+        filters = {
+            "status": incident_status,
+            "severity": severity,
+            "zone_id": zone_id,
+            "search": normalized_search,
+        }
+        rows = repository.list_incidents(**filters, limit=limit, offset=offset)
+        total = repository.count_incidents(**filters)
+        response.headers["X-Total-Count"] = str(total)
+        response.headers["X-Has-More"] = str(offset + len(rows) < total).lower()
+        return rows
 
     @application.get(
         "/api/v1/incidents/export.csv",
@@ -247,6 +270,7 @@ def create_app(
         incident_status: Annotated[IncidentStatus | None, Query(alias="status")] = None,
         severity: Annotated[int | None, Query(ge=1, le=5)] = None,
         zone_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+        search: Annotated[str | None, Query(alias="q", min_length=1, max_length=120)] = None,
         limit: Annotated[int, Query(ge=1, le=10000)] = 1000,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> StreamingResponse:
@@ -255,6 +279,7 @@ def create_app(
             status=incident_status,
             severity=severity,
             zone_id=zone_id,
+            search=search.strip() if search and search.strip() else None,
             limit=limit,
             offset=offset,
         )

@@ -38,6 +38,7 @@ def test_health_endpoints_and_security_headers(client: TestClient) -> None:
     assert ready.headers["x-content-type-options"] == "nosniff"
     assert ready.headers["x-frame-options"] == "DENY"
     assert ready.headers["cache-control"] == "no-store"
+    assert "default-src 'self'" in ready.headers["content-security-policy"]
     request_id = ready.headers["x-request-id"]
     assert str(UUID(request_id)) == request_id
 
@@ -504,3 +505,87 @@ def test_incident_csv_export_is_authenticated_filtered_and_formula_safe(
         headers=auth_headers,
     )
     assert oversized_page.status_code == 422
+
+
+
+def test_operator_console_and_first_party_assets_are_served(client: TestClient) -> None:
+    console = client.get("/console")
+    script = client.get("/assets/app.js")
+    stylesheet = client.get("/assets/app.css")
+
+    assert console.status_code == 200
+    assert console.headers["content-type"].startswith("text/html")
+    assert 'src="/assets/app.js"' in console.text
+    assert 'href="/assets/app.css"' in console.text
+    assert "Content-Security-Policy" in console.headers
+    assert script.status_code == 200
+    assert script.headers["content-type"].startswith("text/javascript")
+    assert "sessionStorage" in script.text
+    assert "textContent" in script.text
+    assert stylesheet.status_code == 200
+    assert stylesheet.headers["content-type"].startswith("text/css")
+
+
+def test_incident_search_and_pagination_metadata(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    create_incident(client, auth_headers)
+    create_incident(
+        client,
+        auth_headers,
+        {
+            **INCIDENT,
+            "title": "Water supply disruption",
+            "description": "Water interruption in the western sector.",
+            "zone_id": "WEST-02",
+        },
+    )
+    create_incident(
+        client,
+        auth_headers,
+        {
+            **INCIDENT,
+            "title": "Power interruption",
+            "category": "infrastructure",
+            "zone_id": "NORTH-03",
+        },
+    )
+
+    first_page = client.get(
+        "/api/v1/incidents",
+        params={"limit": 2, "offset": 0},
+        headers=auth_headers,
+    )
+    assert first_page.status_code == 200
+    assert len(first_page.json()) == 2
+    assert first_page.headers["x-total-count"] == "3"
+    assert first_page.headers["x-has-more"] == "true"
+
+    second_page = client.get(
+        "/api/v1/incidents",
+        params={"limit": 2, "offset": 2},
+        headers=auth_headers,
+    )
+    assert len(second_page.json()) == 1
+    assert second_page.headers["x-total-count"] == "3"
+    assert second_page.headers["x-has-more"] == "false"
+
+    searched = client.get(
+        "/api/v1/incidents",
+        params={"q": "WATER", "limit": 25, "offset": 0},
+        headers=auth_headers,
+    )
+    assert searched.status_code == 200
+    assert len(searched.json()) == 1
+    assert searched.json()[0]["zone_id"] == "WEST-02"
+    assert searched.headers["x-total-count"] == "1"
+    assert searched.headers["x-has-more"] == "false"
+
+    exported = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"q": "water", "limit": 100},
+        headers=auth_headers,
+    )
+    assert exported.status_code == 200
+    assert "Water supply disruption" in exported.text
+    assert "Road obstruction at junction" not in exported.text

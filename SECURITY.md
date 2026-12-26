@@ -13,12 +13,14 @@ The current `main` branch is the supported line. Report vulnerabilities through 
 - SQLite statements use bound parameters; lifecycle updates and their event-history inserts execute atomically.
 - Event history records creation and status transitions. SQLite triggers reject ordinary update/delete statements, but a database-file owner can remove triggers or modify the file; this is not tamper-proof storage.
 - Event history does not record an authenticated human or service identity, and must not be treated as a user-attributed audit log.
+- The same-origin browser console uses a restrictive Content Security Policy, loads only first-party static assets, writes incident-provided strings with DOM `textContent`, and stores the API key only in tab-scoped `sessionStorage`.
+- Incident list responses expose `X-Total-Count` and `X-Has-More` pagination metadata; search uses bound SQL parameters.
 - Every response carries a server-generated `X-Request-ID`. Request logs contain method, route path, status, duration, and request ID only; bodies, query strings, and authentication headers are excluded.
 - CORS accepts only explicit HTTP/HTTPS origins and rejects wildcard hosts, URL paths, user information, query strings, and fragments.
 - The Compose deployment runs non-root with a read-only root filesystem, dropped Linux capabilities, and a loopback-only host binding.
 
 ## Deployment requirements
 
-Before connecting real operational systems, add organization-managed authentication and role-based authorization, TLS termination, actor attribution, centralized off-host tamper-resistant log retention, key rotation, tested backups, monitoring, retention controls, and a reviewed data-protection impact assessment. The shared API key is not a user identity system.
+The bundled console is an operator interface, not an identity provider. Its shared API key does not provide user-level roles, actor attribution, key rotation or individual accountability. Before connecting real operational systems, add organization-managed authentication and role-based authorization, TLS termination, actor attribution, centralized off-host tamper-resistant log retention, key rotation, tested backups, monitoring, retention controls, and a reviewed data-protection impact assessment. The shared API key is not a user identity system.
 
 Do not send personal data, protected health information, or confidential operational details to an evaluation deployment. Use synthetic or de-identified records.

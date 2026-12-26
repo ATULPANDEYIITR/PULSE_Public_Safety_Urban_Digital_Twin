@@ -2,6 +2,16 @@
 
 All notable project changes are documented here.
 
+## 1.3.0 - 2026-12-26
+
+### Added
+
+- Same-origin responsive operator console for incident intake, search, filtering, pagination, lifecycle actions, CSV export, zone summaries and coordinate plotting.
+- Server-side incident text search and total/has-more pagination headers.
+- Restrictive Content Security Policy for the first-party console and exposed pagination headers for configured CORS clients.
+- Browser console regression tests for asset delivery, CSP, search and pagination metadata.
+
+
 ## 1.2.0 - 2026-12-26
 
 ### Added

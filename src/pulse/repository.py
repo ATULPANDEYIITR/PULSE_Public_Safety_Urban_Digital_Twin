@@ -255,15 +255,14 @@ class SQLiteRepository:
             ).fetchone()
         return self._to_dict(row) if row is not None else None
 
-    def list_incidents(
-        self,
+    @staticmethod
+    def _incident_filter_sql(
         *,
         status: IncidentStatus | None,
         severity: int | None,
         zone_id: str | None,
-        limit: int,
-        offset: int,
-    ) -> list[dict[str, object]]:
+        search: str | None,
+    ) -> tuple[str, list[object]]:
         clauses: list[str] = []
         parameters: list[object] = []
         if status is not None:
@@ -275,7 +274,31 @@ class SQLiteRepository:
         if zone_id is not None:
             clauses.append("zone_id = ?")
             parameters.append(zone_id)
+        normalized_search = search.strip() if search else ""
+        if normalized_search:
+            clauses.append(
+                "instr(lower(title || ' ' || description || ' ' || coalesce(zone_id, '')), lower(?)) > 0"
+            )
+            parameters.append(normalized_search)
         where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        return where_clause, parameters
+
+    def list_incidents(
+        self,
+        *,
+        status: IncidentStatus | None,
+        severity: int | None,
+        zone_id: str | None,
+        limit: int,
+        offset: int,
+        search: str | None = None,
+    ) -> list[dict[str, object]]:
+        where_clause, parameters = self._incident_filter_sql(
+            status=status,
+            severity=severity,
+            zone_id=zone_id,
+            search=search,
+        )
         parameters.extend((limit, offset))
         with self._connection() as connection:
             rows = connection.execute(
@@ -284,6 +307,28 @@ class SQLiteRepository:
                 parameters,
             ).fetchall()
         return [self._to_dict(row) for row in rows]
+
+    def count_incidents(
+        self,
+        *,
+        status: IncidentStatus | None = None,
+        severity: int | None = None,
+        zone_id: str | None = None,
+        search: str | None = None,
+    ) -> int:
+        """Count incidents matching the same filters as list_incidents."""
+        where_clause, parameters = self._incident_filter_sql(
+            status=status,
+            severity=severity,
+            zone_id=zone_id,
+            search=search,
+        )
+        with self._connection() as connection:
+            row = connection.execute(
+                f"SELECT COUNT(*) FROM incidents {where_clause}",
+                parameters,
+            ).fetchone()
+        return int(row[0])
 
     def transition_status(
         self, incident_id: str, new_status: IncidentStatus
