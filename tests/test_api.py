@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 from uuid import UUID
 
@@ -439,3 +441,66 @@ def test_data_persists_after_application_restart(tmp_path) -> None:
     assert response.json()["id"] == created["id"]
     assert events.status_code == 200
     assert [event["to_status"] for event in events.json()] == ["open", "acknowledged"]
+
+
+
+def test_incident_csv_export_is_authenticated_filtered_and_formula_safe(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    create_incident(client, auth_headers)
+    formula_title = '=HYPERLINK("https://attacker.example","open")'
+    filtered_incident = {
+        **INCIDENT,
+        "title": formula_title,
+        "severity": 5,
+        "zone_id": "WEST-02",
+    }
+    create_incident(client, auth_headers, filtered_incident)
+
+    unauthorized = client.get("/api/v1/incidents/export.csv")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"zone_id": "WEST-02", "severity": 5, "limit": 1000, "offset": 0},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert 'attachment; filename="pulse-incidents.csv"' in response.headers[
+        "content-disposition"
+    ]
+
+    records = list(csv.reader(io.StringIO(response.text)))
+    assert records[0] == [
+        "id",
+        "title",
+        "category",
+        "severity",
+        "status",
+        "description",
+        "zone_id",
+        "latitude",
+        "longitude",
+        "reported_at",
+        "updated_at",
+    ]
+    assert len(records) == 2
+    assert records[1][1] == "'" + formula_title
+    assert records[1][3] == "5"
+    assert records[1][6] == "WEST-02"
+
+    empty_page = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"zone_id": "WEST-02", "limit": 1, "offset": 1},
+        headers=auth_headers,
+    )
+    assert empty_page.status_code == 200
+    assert len(list(csv.reader(io.StringIO(empty_page.text)))) == 1
+
+    oversized_page = client.get(
+        "/api/v1/incidents/export.csv",
+        params={"limit": 10001},
+        headers=auth_headers,
+    )
+    assert oversized_page.status_code == 422

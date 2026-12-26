@@ -9,6 +9,7 @@ The current `main` branch is the supported line. Report vulnerabilities through 
 - All `/api/v1` data endpoints accept a shared `X-API-Key`; when configured, comparison uses a constant-time function.
 - Production mode rejects API data access until `PULSE_API_KEY` is configured; production keys must be at least 32 characters.
 - Unknown request fields are rejected; incident records do not define person-identifying attributes.
+- The authenticated CSV export escapes text values beginning with common spreadsheet formula prefixes. Exported incident records remain operational data and must be handled accordingly.
 - SQLite statements use bound parameters; lifecycle updates and their event-history inserts execute atomically.
 - Event history records creation and status transitions. SQLite triggers reject ordinary update/delete statements, but a database-file owner can remove triggers or modify the file; this is not tamper-proof storage.
 - Event history does not record an authenticated human or service identity, and must not be treated as a user-attributed audit log.

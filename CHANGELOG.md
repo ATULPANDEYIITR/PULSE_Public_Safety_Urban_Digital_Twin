@@ -2,6 +2,15 @@
 
 All notable project changes are documented here.
 
+## 1.2.0 - 2026-12-26
+
+### Added
+
+- Authenticated, filterable, paginated CSV export of incident records, capped at 10,000 rows per request.
+- Spreadsheet formula-prefix escaping for exported text fields.
+- API regression coverage for export authorization, filtering, pagination, response headers, and formula escaping.
+
+
 ## 1.1.2 - 2026-12-23
 
 ### Improved

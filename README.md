@@ -8,7 +8,7 @@ PULSE is an API-first reference service for recording public-safety incidents an
 
 - Validated incident intake with category, severity, zone, optional coordinates, and timestamps.
 - Controlled incident lifecycle: `open → acknowledged → dispatched → resolved`, with a `false_alarm` terminal state.
-- Filtered and paginated incident queries.
+- Filtered and paginated incident queries, with bounded CSV export for GIS and reporting workflows.
 - Overview counts by status, severity, and zone.
 - GeoJSON `FeatureCollection` snapshot for incidents with coordinates.
 - SQLite persistence with parameterized SQL, WAL mode, and indexes for common queries.
@@ -83,6 +83,15 @@ curl.exe "http://127.0.0.1:8000/api/v1/incidents?zone_id=CENTRAL-01&status=open&
   -H "X-API-Key: local-development-key"
 ```
 
+Export a filtered page for spreadsheet or GIS workflows (maximum 10,000 records per request):
+
+```powershell
+curl.exe -o incidents.csv "http://127.0.0.1:8000/api/v1/incidents/export.csv?zone_id=CENTRAL-01&status=open&limit=1000&offset=0" `
+  -H "X-API-Key: local-development-key"
+```
+
+CSV text cells beginning with common spreadsheet formula prefixes are escaped before export. Exported incident data may still contain sensitive operational details; store and share it under your organization's data-handling rules.
+
 Advance an incident through its workflow (replace the example ID with the returned incident ID):
 
 ```powershell
@@ -109,6 +118,7 @@ curl.exe "http://127.0.0.1:8000/api/v1/incidents/INCIDENT_ID/events?limit=50&off
 | `GET` | `/health/live` | Process liveness | Public |
 | `GET` | `/health/ready` | Database readiness, required indexes, and event-history triggers | Public |
 | `GET` | `/api/v1/incidents` | List, filter, and paginate incidents | API key for configured/production deployments |
+| `GET` | `/api/v1/incidents/export.csv` | Export a filtered page of up to 10,000 incidents as CSV | API key for configured/production deployments |
 | `POST` | `/api/v1/incidents` | Create an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}` | Retrieve an incident | API key for configured/production deployments |
 | `GET` | `/api/v1/incidents/{incident_id}/events` | Retrieve chronological event history | API key for configured/production deployments |

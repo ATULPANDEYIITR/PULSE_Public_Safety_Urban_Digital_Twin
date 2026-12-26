@@ -38,3 +38,12 @@ A backup branch named `backup-before-agent` was created at that original commit.
 - SQLite is the default persistence layer to keep the starter deployable without paid services.
 - The service is a reference/decision-support API, not an emergency dispatch or automated enforcement system.
 - Zone aggregation derives from incident zone identifiers; zone polygons, sensor adapters, and a dashboard are outside the current repository scope.
+
+
+## 1.2.0 implementation (2026-12-26)
+
+- Added an authenticated CSV export endpoint for incident records with the existing status, severity, and zone filters.
+- Export pages are bounded to 10,000 rows and support limit/offset pagination.
+- Text cells beginning with common spreadsheet formula prefixes are escaped before serialization.
+- Added regression tests for API-key enforcement, filtering, pagination, download headers, and formula escaping.
+- Hosted CI validation for this branch is pending review/PR execution; no local test execution is claimed for this change.
